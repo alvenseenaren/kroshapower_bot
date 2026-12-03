@@ -123,28 +123,37 @@ function dayTitle(iso) {
 }
 
 function renderDay(iso, s) {
-  const off = intervals(s, '0'), maybe = intervals(s, '?');
-  const lines = ['<b>' + dayTitle(iso) + '</b>'];
-  if (!off.length && !maybe.length) {
-    lines.push('✅ Отключений нет');
-  } else {
-    if (off.length) {
-      const hours = (s.split('0').length - 1) / 2;
-      lines.push('🔴 Без света (' + hours + ' ч):');
-      off.forEach(function (x) { lines.push('   ' + x); });
-    }
-    if (maybe.length) {
-      lines.push('🟡 Возможные отключения:');
-      maybe.forEach(function (x) { lines.push('   ' + x); });
+  // Периоды подряд: свет есть / нет / возможно, с отметкой «сейчас»
+  const icon = { '1': '🟢', '0': '🔴', '?': '🟡' };
+  const label = { '1': 'свет есть', '0': 'без света', '?': 'возможно отключение' };
+  const isToday = iso === todayIso();
+  const now = isToday ? nowSlot() : -1;
+  const offHours = (s.split('0').length - 1) / 2;
+  const lines = ['<b>' + dayTitle(iso) + '</b>' + (offHours ? ' · без света ' + offHours + ' ч' : '')];
+  if (s.indexOf('0') < 0 && s.indexOf('?') < 0) {
+    lines.push('🟢 Отключений нет, свет весь день');
+    return lines.join('\n');
+  }
+  let start = 0;
+  for (let i = 1; i <= 48; i++) {
+    if (i === 48 || s[i] !== s[start]) {
+      const cur = now >= start && now < i;
+      const row = icon[s[start]] + ' ' + slotTime(start) + '–' + slotTime(i) + '  ' + label[s[start]];
+      lines.push(cur ? '<b>' + row + '  ◀ сейчас</b>' : row);
+      start = i;
     }
   }
-  let bar = '';
-  for (let h = 0; h < 24; h++) {
-    const a = s[2 * h], b = s[2 * h + 1];
-    bar += (a === '0' && b === '0') ? '█' : (a === '1' && b === '1') ? '░' : '▒';
+  // Сетка по часам: 🟩 свет, 🟥 нет, 🟧 полчаса без света, 🟨 возможно
+  lines.push('');
+  for (let r = 0; r < 4; r++) {
+    let row = '';
+    for (let h = r * 6; h < r * 6 + 6; h++) {
+      const a = s[2 * h], b = s[2 * h + 1];
+      row += (a === '1' && b === '1') ? '🟩' : (a === '0' && b === '0') ? '🟥'
+        : (a === '0' || b === '0') ? '🟧' : '🟨';
+    }
+    lines.push('<code>' + pad(r * 6) + '</code> ' + row + ' <code>' + pad(r * 6 + 6) + '</code>');
   }
-  lines.push('<code>00 ' + bar.slice(0, 12) + ' 12</code>');
-  lines.push('<code>12 ' + bar.slice(12) + ' 24</code>');
   return lines.join('\n');
 }
 
