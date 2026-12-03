@@ -156,7 +156,7 @@ function freshDays(sched) {
   return res;
 }
 
-function renderSchedule() {
+function renderSchedule(withBluetti) {
   const sched = getJson('SCHEDULE', null);
   const head = '⚡ Группа <b>' + CONFIG.GROUP + '</b>';
   if (!sched) return head + '\nГрафик ещё ни разу не загружался. Проверь GitHub Actions.';
@@ -171,7 +171,8 @@ function renderSchedule() {
   const lightNow = power ? power.on : sn.state !== '0';
   const status = lightNow ? '💡 <b>Сейчас свет есть</b>' : '🌑 <b>Сейчас света нет</b>';
   const waitTomorrow = keys.indexOf(tomorrowIso()) < 0 ? '\n\n📅 На завтра график ждём, как только появится — я сообщу' : '';
-  return head + '\n\n' + status + (cd ? '\n' + cd : '') + '\n\n' + body + waitTomorrow + '\n\n' + scheduleAge(sched);
+  const bl = withBluetti ? bluettiLine() : '';
+  return head + '\n\n' + status + (cd ? '\n' + cd : '') + (bl ? '\n' + bl : '') + '\n\n' + body + waitTomorrow + '\n\n' + scheduleAge(sched);
 }
 
 function scheduleAge(sched) {
@@ -251,8 +252,6 @@ function lightReport(skipPowerLine) {
   } else if (!power) {
     lines.push(getJson('BLUETTI', null) ? 'Состояние света ещё уточняется.' : 'Датчик света не подключён, отвечаю по графику.');
   }
-  const bl = bluettiLine();
-  if (bl) lines.push(bl);
   if (sch.state === null) lines.push('График пока не загружен.');
   else if (sch.noSchedule) lines.push('📋 Графика на сегодня для группы ' + CONFIG.GROUP + ' нет.');
   else if (sch.state === '0') lines.push('📋 По графику сейчас отключение, свет должны дать ' + (sch.change || 'не сегодня') + '.');
@@ -509,9 +508,12 @@ function handleUpdate(u) {
     });
     send(chatId, 'Больше не присылаю сюда уведомления. Вернуть — /start');
   } else if (cmd === '/graph' || cmd === '/schedule') {
-    send(chatId, renderSchedule());
+    // Данные станции — только тебе в личке, в чате друзей их нет
+    send(chatId, renderSchedule(msg.chat.type === 'private' && chatId === PROPS.getProperty('OWNER')));
   } else if (cmd === '/svet' || cmd === '/light' || (!cmd && LIGHT_RE.test(text))) {
-    send(chatId, lightReport(false), cmd ? null : msg.message_id);
+    const mine = msg.chat.type === 'private' && chatId === PROPS.getProperty('OWNER');
+    const bl = mine ? bluettiLine() : '';
+    send(chatId, lightReport(false) + (bl ? '\n' + bl : ''), cmd ? null : msg.message_id);
   }
 }
 
