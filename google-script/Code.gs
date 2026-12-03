@@ -10,6 +10,7 @@ const CONFIG = {
   SECRET: 'ПРИДУМАЙ_ДЛИННЫЙ_СЕКРЕТ_БЕЗ_ПРОБЕЛОВ',
   WEBAPP_URL: 'ВСТАВЬ_АДРЕС_ВЕБ-ПРИЛОЖЕНИЯ_(заканчивается_на_/exec)',
   GROUP: '3.1',
+  SOC_ALERTS: [70, 50, 30], // напоминания о заряде Bluetti — только тебе в личку
 };
 // ===============================================================
 
@@ -399,6 +400,7 @@ function pollBluetti() {
   else if (grid >= BLUETTI.GRID_W) guess = true;
   else if (ac + dc >= BLUETTI.LOAD_W) guess = false;
 
+  if (!offline) checkSocAlerts(num(f.SOC), grid);
   const st = getJson('BLUETTI_STATE_LIVE', { pending: null, count: 0 });
   st.last = { grid: grid, load: ac + dc, soc: num(f.SOC), at: new Date().toISOString(), offline: !!offline };
   if (guess === null) { st.pending = null; st.count = 0; setJson('BLUETTI_STATE_LIVE', st); return; }
@@ -416,6 +418,25 @@ function pollBluetti() {
   }
   if (st.offlineNotified) { st.offlineNotified = false; setJson('BLUETTI_STATE_LIVE', st); }
   setPower(guess);
+}
+
+// Заряд опустился ниже 70/50/30% — пишем только владельцу (тому, кто подключал /bluetti)
+function checkSocAlerts(soc, grid) {
+  const owner = PROPS.getProperty('OWNER');
+  if (!owner || soc === null) return;
+  const sent = getJson('SOC_SENT', []);
+  let changed = false;
+  (CONFIG.SOC_ALERTS || []).slice().sort(function (a, b) { return b - a; }).forEach(function (t) {
+    const i = sent.indexOf(t);
+    if (soc <= t && i < 0) {
+      sent.push(t); changed = true;
+      send(owner, '🔋 <b>Заряд Bluetti ' + soc + '%</b> — опустился ниже ' + t + '%' +
+        (grid !== null && grid < BLUETTI.GRID_W ? '\nСтанция работает от батареи.' : ''));
+    } else if (soc >= t + 5 && i >= 0) {
+      sent.splice(i, 1); changed = true; // зарядилась обратно — напомним снова в следующий раз
+    }
+  });
+  if (changed) setJson('SOC_SENT', sent);
 }
 
 function ensureBluettiTrigger() {
