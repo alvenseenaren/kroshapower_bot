@@ -165,7 +165,8 @@ function renderSchedule() {
     ? keys.map(function (d) { return renderDay(d, days[d]); }).join('\n\n')
     : 'Графика на сегодня/завтра нет — похоже, отключения по графику не применяются.';
   const cd = countdownBlock();
-  return head + '\n\n' + (cd ? cd + '\n\n' : '') + body + '\n\n' + scheduleAge(sched);
+  const waitTomorrow = keys.indexOf(tomorrowIso()) < 0 ? '\n\n📅 На завтра график ждём, как только появится — я сообщу' : '';
+  return head + '\n\n' + (cd ? cd + '\n\n' : '') + body + waitTomorrow + '\n\n' + scheduleAge(sched);
 }
 
 function scheduleAge(sched) {
@@ -218,7 +219,7 @@ function countdownBlock() {
   let a = i, b = i;
   while (a > 0 && s[a - 1] === cur) a--;
   while (b < s.length && s[b] === cur) b++;
-  if (cur === '1' && b >= s.length) return '💡 Свет есть, отключений по графику больше нет';
+  if (cur === '1' && b >= s.length) return tm ? '💡 Свет есть, отключений по графику больше нет' : '💡 Сегодня отключений по графику больше нет';
   const left = fmtDuration((b * 30 - nowMin) * 60000);
   const at = (b >= 48 ? 'завтра в ' : 'в ') + slotTime(b % 48);
   if (cur === '0') return '🔌 <b>До включения: ' + left + '</b> (' + at + ')';
