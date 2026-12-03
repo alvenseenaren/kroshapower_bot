@@ -144,12 +144,6 @@ function renderDay(iso, s) {
       start = i;
     }
   }
-  if (isToday) {
-    const sch = scheduleNow();
-    if (sch.state === '1') lines.push('\n⏳ Следующее отключение ' + (sch.nextOff || 'сегодня не планируется'));
-    else if (sch.state === '0') lines.push('\n⏳ Свет по графику дадут ' + (sch.change || 'не сегодня'));
-    else if (sch.state === '?') lines.push('\n⏳ Возможное отключение до ' + (sch.change || 'конца дня').replace(/^в /, ''));
-  }
   return lines.join('\n');
 }
 
@@ -170,7 +164,8 @@ function renderSchedule() {
   let body = keys.length
     ? keys.map(function (d) { return renderDay(d, days[d]); }).join('\n\n')
     : 'Графика на сегодня/завтра нет — похоже, отключения по графику не применяются.';
-  return head + '\n\n' + body + '\n\n' + scheduleAge(sched);
+  const cd = countdownBlock();
+  return head + '\n\n' + (cd ? cd + '\n\n' : '') + body + '\n\n' + scheduleAge(sched);
 }
 
 function scheduleAge(sched) {
@@ -209,6 +204,31 @@ function scheduleNow() {
   return res;
 }
 
+// Блок «До света: 1 ч 58 мин» + полоска текущего периода
+function countdownBlock() {
+  const sched = getJson('SCHEDULE', null);
+  if (!sched) return '';
+  const days = freshDays(sched), t = todayIso();
+  if (!days[t]) return '';
+  let s = days[t];
+  const tm = Object.keys(days).filter(function (d) { return d > t; })[0];
+  if (tm) s += days[tm];
+  const n = new Date(), nowMin = Number(fmt(n, 'H')) * 60 + Number(fmt(n, 'm'));
+  const i = Math.floor(nowMin / 30), cur = s[i];
+  let a = i, b = i;
+  while (a > 0 && s[a - 1] === cur) a--;
+  while (b < s.length && s[b] === cur) b++;
+  if (cur === '1' && b >= s.length) return '💡 Свет есть, отключений по графику больше нет';
+  const left = fmtDuration((b * 30 - nowMin) * 60000);
+  const head = cur === '0' ? '🔌 <b>До света: ' + left + '</b>'
+    : cur === '?' ? '🟡 <b>Возможное отключение ещё ' + left + '</b>'
+    : '💡 <b>До отключения: ' + left + '</b>';
+  const total = (b - a) * 30, done = Math.max(0, Math.min(total, nowMin - a * 30));
+  const W = 12, fill = Math.round(done / total * W);
+  const bar = '▓'.repeat(fill) + '░'.repeat(W - fill);
+  return head + '\n<code>' + slotTime(a % 48) + ' ' + bar + ' ' + slotTime(b % 48 || (b ? 48 : 0)) + '</code>';
+}
+
 function fmtDuration(ms) {
   const m = Math.floor(ms / 60000), h = Math.floor(m / 60);
   if (!h) return m + ' мин';
@@ -236,6 +256,8 @@ function lightReport(skipPowerLine) {
   else if (sch.state === '?') lines.push('📋 По графику сейчас возможное отключение' + (sch.change ? ' (до ' + sch.change.replace(/^в /, '') + ')' : '') + '.');
   else lines.push('📋 По графику сейчас свет должен быть.' + (sch.nextOff ? ' Следующее отключение ' + sch.nextOff + '.' : ' Отключений дальше по графику нет.'));
   if (power && !power.on && sch.state === '1' && !sch.noSchedule) lines.push('⚠️ Света нет не по графику — похоже на аварию.');
+  const cd = countdownBlock();
+  if (cd) lines.push('', cd);
   return lines.join('\n');
 }
 
