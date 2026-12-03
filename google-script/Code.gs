@@ -248,23 +248,32 @@ function lightReport(skipPowerLine) {
   const power = getJson('POWER', null);
   const sch = scheduleNow();
   const lines = [];
-  if (power && !skipPowerLine) {
-    const since = new Date(power.since);
-    const dur = fmtDuration(Date.now() - since.getTime());
-    lines.push(power.on
-      ? '💡 <b>Свет есть</b> (уже ' + dur + ', с ' + fmt(since, 'HH:mm') + ')'
-      : '🌑 <b>Света нет</b> (уже ' + dur + ', с ' + fmt(since, 'HH:mm') + ')');
-  } else if (!power) {
-    lines.push(getJson('BLUETTI', null) ? 'Состояние света ещё уточняется.' : 'Датчик света не подключён, отвечаю по графику.');
+  if (power) {
+    if (!skipPowerLine) {
+      const since = new Date(power.since);
+      const dur = fmtDuration(Date.now() - since.getTime());
+      lines.push(power.on
+        ? '💡 <b>Свет есть</b> (уже ' + dur + ', с ' + fmt(since, 'HH:mm') + ')'
+        : '🌑 <b>Света нет</b> (уже ' + dur + ', с ' + fmt(since, 'HH:mm') + ')');
+    }
+    if (!power.on && sch.state === '1' && !sch.noSchedule) lines.push('⚠️ По графику свет должен быть — похоже на аварию');
+  } else if (sch.state === null) {
+    lines.push('График пока не загружен, попробуй через пару минут.');
+  } else if (sch.noSchedule) {
+    lines.push('💡 <b>По графику свет есть</b> — отключений на сегодня нет');
+  } else if (sch.state === '0') {
+    lines.push('🌑 <b>По графику сейчас света нет</b>');
+  } else if (sch.state === '?') {
+    lines.push('🟡 <b>По графику сейчас возможно отключение</b>');
+  } else {
+    lines.push('💡 <b>По графику сейчас свет есть</b>');
   }
-  if (sch.state === null) lines.push('График пока не загружен.');
-  else if (sch.noSchedule) lines.push('📋 Графика на сегодня для группы ' + CONFIG.GROUP + ' нет.');
-  else if (sch.state === '0') lines.push('📋 По графику сейчас отключение, свет должны дать ' + (sch.change || 'не сегодня') + '.');
-  else if (sch.state === '?') lines.push('📋 По графику сейчас возможное отключение' + (sch.change ? ' (до ' + sch.change.replace(/^в /, '') + ')' : '') + '.');
-  else lines.push('📋 По графику сейчас свет должен быть.' + (sch.nextOff ? ' Следующее отключение ' + sch.nextOff + '.' : ' Отключений дальше по графику нет.'));
-  if (power && !power.on && sch.state === '1' && !sch.noSchedule) lines.push('⚠️ Света нет не по графику — похоже на аварию.');
-  const cd = countdownBlock();
-  if (cd) lines.push('', cd);
+  // Отсчёт по графику показываем, только если факт совпадает с графиком (иначе он сбивает с толку)
+  const agrees = !power || (power.on ? sch.state !== '0' : sch.state === '0');
+  const cd = agrees ? countdownBlock() : '';
+  if (cd) lines.push(cd);
+  const days = freshDays(getJson('SCHEDULE', null));
+  if (getJson('SCHEDULE', null) && !days[tomorrowIso()]) lines.push('📅 На завтра график ждём, как только появится — я сообщу');
   return lines.join('\n');
 }
 
