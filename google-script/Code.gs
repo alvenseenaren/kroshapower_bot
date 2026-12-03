@@ -143,17 +143,15 @@ function renderDay(iso, s) {
       start = i;
     }
   }
-  // Сетка по часам: 🟩 свет, 🟥 нет, 🟧 полчаса без света, 🟨 возможно
+  // Сетка: 1 клетка = 30 минут, строка = 4 часа. 🟩 свет, 🟥 нет, 🟨 возможно
   lines.push('');
-  for (let r = 0; r < 4; r++) {
+  const cell = { '1': '🟩', '0': '🟥', '?': '🟨' };
+  for (let r = 0; r < 6; r++) {
     let row = '';
-    for (let h = r * 6; h < r * 6 + 6; h++) {
-      const a = s[2 * h], b = s[2 * h + 1];
-      row += (a === '1' && b === '1') ? '🟩' : (a === '0' && b === '0') ? '🟥'
-        : (a === '0' || b === '0') ? '🟧' : '🟨';
-    }
-    lines.push('<code>' + pad(r * 6) + '</code> ' + row + ' <code>' + pad(r * 6 + 6) + '</code>');
+    for (let k = r * 8; k < r * 8 + 8; k++) row += cell[s[k]] || '🟩';
+    lines.push('<code>' + pad(r * 4) + '</code> ' + row + ' <code>' + pad(r * 4 + 4) + '</code>');
   }
+  lines.push('<i>1 клетка = 30 мин</i>');
   return lines.join('\n');
 }
 
