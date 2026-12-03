@@ -39,6 +39,16 @@
 6. Вкладка **Actions** → слева **DTEK schedule** → **Run workflow**. Через 1–2 минуты будет ✅ или ❌.
 7. Напиши боту `/graph` — должен прийти график.
 
+## Шаг 3.5. Надёжный запуск проверки (рекомендуется)
+Расписание GitHub иногда опаздывает или пропускает запуски, поэтому скрипт Google сам просит GitHub проверить ДТЭК каждые 10 минут.
+1. GitHub → аватарка → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+2. Name: `svet-bot`, Expiration: самый долгий срок, Repository access: **Only select repositories → kroshapower_bot**.
+3. Permissions → Repository permissions → **Actions: Read and write** → **Generate token**. Скопируй ключ (начинается с `github_pat_`).
+4. В скрипте Google впиши его в `GH_TOKEN: '...'`, Ctrl+S, выпусти новую версию.
+5. Выбери функцию **setupGithubTrigger** → «Запустити». В журнале: «GitHub принял команду».
+
+Когда срок ключа закончится, GitHub пришлёт письмо — создай новый и замени в `GH_TOKEN`.
+
 ## Шаг 4. Чат с друзьями
 Добавь бота в общий чат и напиши там `/start`. Теперь изменения графика будут приходить и тебе, и в чат.
 

@@ -11,6 +11,9 @@ const CONFIG = {
   WEBAPP_URL: 'ВСТАВЬ_АДРЕС_ВЕБ-ПРИЛОЖЕНИЯ_(заканчивается_на_/exec)',
   GROUP: '3.1',
   SOC_ALERTS: [70, 50, 30], // напоминания о заряде Bluetti — только тебе в личку
+  GH_TOKEN: '',                          // ключ GitHub (Actions: Read and write) — см. README
+  GH_REPO: 'alvenseenaren/kroshapower_bot',
+  CHECK_MINUTES: 10,                     // как часто проверять сайт ДТЭК: 5, 10, 15 или 30
 };
 // ===============================================================
 
@@ -589,6 +592,31 @@ function setWebhook() {
 /** Показать, что Telegram думает о подключении (ошибки и т.п.). */
 function checkWebhook() {
   console.log(JSON.stringify(tg('getWebhookInfo', {}), null, 2));
+}
+
+/** Раз в CHECK_MINUTES просит GitHub проверить сайт ДТЭК (расписание GitHub ненадёжное). */
+function kickGithub() {
+  if (!CONFIG.GH_TOKEN) return;
+  const r = UrlFetchApp.fetch('https://api.github.com/repos/' + CONFIG.GH_REPO + '/actions/workflows/scrape.yml/dispatches', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + CONFIG.GH_TOKEN, Accept: 'application/vnd.github+json' },
+    payload: JSON.stringify({ ref: 'main' }),
+    muteHttpExceptions: true,
+  });
+  if (r.getResponseCode() !== 204) console.warn('GitHub: ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300));
+  return r.getResponseCode();
+}
+
+/** Запусти один раз после того, как вписал GH_TOKEN: включает проверку ДТЭК по таймеру Google. */
+function setupGithubTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (tr) {
+    if (tr.getHandlerFunction() === 'kickGithub') ScriptApp.deleteTrigger(tr);
+  });
+  const code = kickGithub();
+  console.log(code === 204 ? 'GitHub принял команду — проверка запущена' : 'GitHub ответил ' + code + ' — проверь GH_TOKEN');
+  ScriptApp.newTrigger('kickGithub').timeBased().everyMinutes(CONFIG.CHECK_MINUTES).create();
+  console.log('Таймер: каждые ' + CONFIG.CHECK_MINUTES + ' мин');
 }
 
 /** Тест: делает вид, что свет пропал/появился. */
