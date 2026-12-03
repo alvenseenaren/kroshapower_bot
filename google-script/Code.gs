@@ -127,6 +127,7 @@ function renderDay(iso, s) {
   // Периоды подряд с длительностью; для сегодня — что сейчас и сколько ждать
   const icon = { '1': '🟢', '0': '🔴', '?': '🟡' };
   const label = { '1': 'свет есть', '0': 'без света', '?': 'возможно отключение' };
+  const labelPast = { '1': 'свет был', '0': 'света не было', '?': 'было возможно отключение' };
   const isToday = iso === todayIso();
   const now = isToday ? nowSlot() : -1;
   const offSlots = s.split('0').length - 1;
@@ -139,7 +140,8 @@ function renderDay(iso, s) {
   for (let i = 1; i <= 48; i++) {
     if (i === 48 || s[i] !== s[start]) {
       const cur = now >= start && now < i;
-      const row = icon[s[start]] + ' ' + slotTime(start) + '–' + slotTime(i) + '  ' + label[s[start]] +
+      const past = isToday && i <= now;
+      const row = icon[s[start]] + ' ' + slotTime(start) + '–' + slotTime(i) + '  ' + (past ? labelPast : label)[s[start]] +
         ' (' + fmtDuration((i - start) * 30 * 60000) + ')';
       lines.push(cur ? '<b>' + row + ' ◀ сейчас</b>' : row);
       start = i;
