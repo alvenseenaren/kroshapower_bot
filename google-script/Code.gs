@@ -204,7 +204,7 @@ function scheduleNow() {
   return res;
 }
 
-// Блок «До света: 1 ч 58 мин» + полоска текущего периода
+// Строка «До выключения / До включения: 1 ч 58 мин»
 function countdownBlock() {
   const sched = getJson('SCHEDULE', null);
   if (!sched) return '';
@@ -220,13 +220,10 @@ function countdownBlock() {
   while (b < s.length && s[b] === cur) b++;
   if (cur === '1' && b >= s.length) return '💡 Свет есть, отключений по графику больше нет';
   const left = fmtDuration((b * 30 - nowMin) * 60000);
-  const head = cur === '0' ? '🔌 <b>До света: ' + left + '</b>'
-    : cur === '?' ? '🟡 <b>Возможное отключение ещё ' + left + '</b>'
-    : '💡 <b>До отключения: ' + left + '</b>';
-  const total = (b - a) * 30, done = Math.max(0, Math.min(total, nowMin - a * 30));
-  const W = 12, fill = Math.round(done / total * W);
-  const bar = '▓'.repeat(fill) + '░'.repeat(W - fill);
-  return head + '\n<code>' + slotTime(a % 48) + ' ' + bar + ' ' + slotTime(b % 48 || (b ? 48 : 0)) + '</code>';
+  const at = (b >= 48 ? 'завтра в ' : 'в ') + slotTime(b % 48);
+  if (cur === '0') return '🔌 <b>До включения: ' + left + '</b> (' + at + ')';
+  if (cur === '?') return '🟡 <b>Возможное отключение ещё ' + left + '</b> (до ' + slotTime(b % 48) + ')';
+  return '💡 <b>До выключения: ' + left + '</b> (' + at + ')';
 }
 
 function fmtDuration(ms) {
