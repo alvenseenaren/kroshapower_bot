@@ -55,10 +55,14 @@ async def fetch_fact():
             page = await ctx.new_page()
             await page.goto(DTEK_URL, wait_until="domcontentloaded", timeout=60_000)
             for _ in range(20):
-                fact = await page.evaluate(
-                    "() => (window.DisconSchedule && window.DisconSchedule.fact)"
-                    " ? JSON.parse(JSON.stringify(window.DisconSchedule.fact)) : null"
-                )
+                try:
+                    fact = await page.evaluate(
+                        "() => (window.DisconSchedule && window.DisconSchedule.fact)"
+                        " ? JSON.parse(JSON.stringify(window.DisconSchedule.fact)) : null"
+                    )
+                except Exception:
+                    # страница перезагрузилась (защита сайта) — подождём и попробуем снова
+                    fact = None
                 if fact:
                     return fact
                 await asyncio.sleep(1.5)
@@ -99,12 +103,19 @@ def send(payload: dict):
 
 
 def main():
-    try:
-        fact = asyncio.run(fetch_fact())
-    except Exception as e:
-        print("Ошибка загрузки сайта ДТЭК:", e)
-        send({"type": "schedule", "ok": False, "error": str(e)[:300]})
-        sys.exit(1)
+    fact, err = None, None
+    for attempt in range(3):  # сайт иногда перезагружает страницу — пробуем до 3 раз
+        try:
+            fact = asyncio.run(fetch_fact())
+            break
+        except Exception as e:
+            err = e
+            print(f"Попытка {attempt + 1}: ошибка загрузки сайта ДТЭК:", e)
+    if fact is None:
+        send({"type": "schedule", "ok": False, "error": str(err)[:300]})
+        # Не роняем запуск: разовый сбой не повод слать письмо. Если сбои долгие,
+        # бот сам покажет в /graph «Давно не удавалось обновить график».
+        return
     days = group_days(fact, GROUP)
     print(f"Группа {GROUP}, дни: {list(days)}; обновлено ДТЭК: {fact.get('update')}")
     send({
