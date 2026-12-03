@@ -123,13 +123,13 @@ function dayTitle(iso) {
 }
 
 function renderDay(iso, s) {
-  // Периоды подряд: свет есть / нет / возможно, с отметкой «сейчас»
+  // Периоды подряд с длительностью; для сегодня — что сейчас и сколько ждать
   const icon = { '1': '🟢', '0': '🔴', '?': '🟡' };
   const label = { '1': 'свет есть', '0': 'без света', '?': 'возможно отключение' };
   const isToday = iso === todayIso();
   const now = isToday ? nowSlot() : -1;
-  const offHours = (s.split('0').length - 1) / 2;
-  const lines = ['<b>' + dayTitle(iso) + '</b>' + (offHours ? ' · без света ' + offHours + ' ч' : '')];
+  const offSlots = s.split('0').length - 1;
+  const lines = ['<b>' + dayTitle(iso) + '</b>' + (offSlots ? ' · без света ' + fmtDuration(offSlots * 30 * 60000) : '')];
   if (s.indexOf('0') < 0 && s.indexOf('?') < 0) {
     lines.push('🟢 Отключений нет, свет весь день');
     return lines.join('\n');
@@ -138,20 +138,18 @@ function renderDay(iso, s) {
   for (let i = 1; i <= 48; i++) {
     if (i === 48 || s[i] !== s[start]) {
       const cur = now >= start && now < i;
-      const row = icon[s[start]] + ' ' + slotTime(start) + '–' + slotTime(i) + '  ' + label[s[start]];
-      lines.push(cur ? '<b>' + row + '  ◀ сейчас</b>' : row);
+      const row = icon[s[start]] + ' ' + slotTime(start) + '–' + slotTime(i) + '  ' + label[s[start]] +
+        ' (' + fmtDuration((i - start) * 30 * 60000) + ')';
+      lines.push(cur ? '<b>' + row + ' ◀ сейчас</b>' : row);
       start = i;
     }
   }
-  // Сетка: 1 клетка = 30 минут, строка = 4 часа. 🟩 свет, 🟥 нет, 🟨 возможно
-  lines.push('');
-  const cell = { '1': '🟩', '0': '🟥', '?': '🟨' };
-  for (let r = 0; r < 6; r++) {
-    let row = '';
-    for (let k = r * 8; k < r * 8 + 8; k++) row += cell[s[k]] || '🟩';
-    lines.push('<code>' + pad(r * 4) + '</code> ' + row + ' <code>' + pad(r * 4 + 4) + '</code>');
+  if (isToday) {
+    const sch = scheduleNow();
+    if (sch.state === '1') lines.push('\n⏳ Следующее отключение ' + (sch.nextOff || 'сегодня не планируется'));
+    else if (sch.state === '0') lines.push('\n⏳ Свет по графику дадут ' + (sch.change || 'не сегодня'));
+    else if (sch.state === '?') lines.push('\n⏳ Возможное отключение до ' + (sch.change || 'конца дня').replace(/^в /, ''));
   }
-  lines.push('<i>1 клетка = 30 мин</i>');
   return lines.join('\n');
 }
 
@@ -200,7 +198,10 @@ function scheduleNow() {
   const i = nowSlot(), cur = s[i];
   let j = i;
   while (j < s.length && s[j] === cur) j++;
-  const when = function (k) { return (k >= 48 ? 'завтра в ' : 'в ') + slotTime(k % 48); };
+  const n = new Date(), nowMin = Number(fmt(n, 'H')) * 60 + Number(fmt(n, 'm'));
+  const when = function (k) {
+    return (k >= 48 ? 'завтра в ' : 'в ') + slotTime(k % 48) + ' (через ' + fmtDuration((k * 30 - nowMin) * 60000) + ')';
+  };
   const res = { state: cur, change: j < s.length ? when(j) : null, nextOff: null };
   if (cur === '1') {
     for (let k = i; k < s.length; k++) if (s[k] === '0') { res.nextOff = when(k); break; }
@@ -210,7 +211,8 @@ function scheduleNow() {
 
 function fmtDuration(ms) {
   const m = Math.floor(ms / 60000), h = Math.floor(m / 60);
-  return h ? h + ' ч ' + (m % 60) + ' мин' : m + ' мин';
+  if (!h) return m + ' мин';
+  return m % 60 ? h + ' ч ' + (m % 60) + ' мин' : h + ' ч';
 }
 
 function lightReport(skipPowerLine) {
