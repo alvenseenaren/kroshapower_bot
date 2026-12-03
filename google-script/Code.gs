@@ -166,8 +166,12 @@ function renderSchedule() {
     ? keys.map(function (d) { return renderDay(d, days[d]); }).join('\n\n')
     : 'Графика на сегодня/завтра нет — похоже, отключения по графику не применяются.';
   const cd = countdownBlock();
+  // Есть ли свет прямо сейчас: по датчику/Bluetti, если подключены, иначе по графику
+  const power = getJson('POWER', null), sn = scheduleNow();
+  const lightNow = power ? power.on : sn.state !== '0';
+  const status = lightNow ? '💡 <b>Сейчас свет есть</b>' : '🌑 <b>Сейчас света нет</b>';
   const waitTomorrow = keys.indexOf(tomorrowIso()) < 0 ? '\n\n📅 На завтра график ждём, как только появится — я сообщу' : '';
-  return head + '\n\n' + (cd ? cd + '\n\n' : '') + body + waitTomorrow + '\n\n' + scheduleAge(sched);
+  return head + '\n\n' + status + (cd ? '\n' + cd : '') + '\n\n' + body + waitTomorrow + '\n\n' + scheduleAge(sched);
 }
 
 function scheduleAge(sched) {
