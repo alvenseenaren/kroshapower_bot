@@ -74,7 +74,9 @@ async def close_popups(page):
 
 async def pick(page, sel, text, want):
     """Ввести текст в поле и выбрать подсказку — как это делает посетитель."""
-    await page.click(sel)
+    await close_popups(page)
+    await page.locator(sel).first.scroll_into_view_if_needed()
+    await page.click(sel, timeout=15000)
     await page.fill(sel, "")
     await page.type(sel, text, delay=60)
     loc = page.locator('[id$="autocomplete-list"] div, .autocomplete-items div').filter(
@@ -101,7 +103,7 @@ async def read_line_table(page):
 async def read_address(page):
     """Вводит адрес и читает вкладку «Лінія N» на сегодня."""
     await page.wait_for_selector("#discon_form #city", timeout=30000)
-    await asyncio.sleep(2)
+    await asyncio.sleep(4)  # объявление на сайте всплывает с задержкой
     await close_popups(page)
     await pick(page, "#discon_form #city", CITY.split(".")[-1].strip()[:5], r"^\s*" + re.escape(CITY) + r"\s*$")
     await pick(page, "#discon_form #street", STREET.split(".")[-1].strip()[:6], r"^\s*" + re.escape(STREET) + r"\s*$")
@@ -151,7 +153,11 @@ async def fetch_fact():
                 try:
                     addr = await read_address(page)
                 except Exception as e:
-                    print("Не удалось прочитать график по адресу, беру по группе:", e)
+                    print("Не удалось прочитать график по адресу, беру по группе:", str(e).splitlines()[0])
+                    for line in str(e).splitlines():
+                        if "intercepts" in line:
+                            print("  мешает:", line.strip()[:200])
+                            break
             return fact, addr
         finally:
             await browser.close()
