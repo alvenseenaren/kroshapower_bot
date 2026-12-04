@@ -38,9 +38,24 @@ async def main():
             if ds and ds.get("fact"):
                 break
             await asyncio.sleep(1.5)
-        if not ds:
-            print("DisconSchedule не найден, заголовок:", await page.title())
-            return
+        if not ds or not ds.get("fact"):
+            print("window.DisconSchedule:", short(ds, 300))
+            import re
+            html = await page.content()
+            print("Длина HTML:", len(html))
+            for m in re.finditer(r"DisconSchedule\.(\w+)\s*=\s*", html):
+                try:
+                    v = json.JSONDecoder().raw_decode(html, m.end())[0]
+                except Exception:
+                    v = html[m.end():m.end() + 300]
+                ds = ds or {}
+                ds[m.group(1)] = v
+                print("Найдено в HTML: DisconSchedule." + m.group(1))
+            for m in re.finditer(r"(?i)(лінія|line)", html):
+                ctx_ = html[max(0, m.start()-150):m.end()+150].replace("\n", " ")
+                print("  ...", ctx_)
+            if not ds:
+                return
         print("=== Ключи DisconSchedule:", list(ds.keys()))
         for k, v in ds.items():
             if k != "fact":
