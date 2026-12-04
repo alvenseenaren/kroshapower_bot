@@ -62,14 +62,20 @@ def cells_to_slots(classes):
 
 
 async def close_popups(page):
-    for _ in range(3):
-        if await page.locator(".micromodal-slide.is-open").count():
-            btn = page.locator(".micromodal-slide.is-open [data-micromodal-close]")
+    """Закрыть всплывающее объявление сайта кнопкой «закрыть», как сделал бы человек."""
+    for _ in range(4):
+        if not await page.locator(".micromodal-slide.is-open").count():
+            return
+        btn = page.locator(".micromodal-slide.is-open button[data-micromodal-close], "
+                           ".micromodal-slide.is-open .modal__close")
+        try:
             if await btn.count():
-                await btn.first.click()
+                await btn.first.click(timeout=5000)
             else:
                 await page.keyboard.press("Escape")
-            await asyncio.sleep(1)
+        except Exception:
+            await page.keyboard.press("Escape")
+        await asyncio.sleep(1)
 
 
 async def pick(page, sel, text, want):
