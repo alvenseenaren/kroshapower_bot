@@ -9,7 +9,7 @@ const CONFIG = {
   BOT_TOKEN: 'ВСТАВЬ_ТОКЕН_ОТ_BOTFATHER',
   SECRET: 'ПРИДУМАЙ_ДЛИННЫЙ_СЕКРЕТ_БЕЗ_ПРОБЕЛОВ',
   WEBAPP_URL: 'ВСТАВЬ_АДРЕС_ВЕБ-ПРИЛОЖЕНИЯ_(заканчивается_на_/exec)',
-  GROUP: '3.1',
+  GROUP: '6.2',
   SOC_ALERTS: [70, 50, 30], // напоминания о заряде Bluetti — только тебе в личку
   GH_TOKEN: '',                          // ключ GitHub (Actions: Read and write) — см. README
   GH_REPO: 'alvenseenaren/kroshapower_bot',
@@ -541,7 +541,9 @@ function handleSchedule(body) {
   }
   let changes = [];
   withLock(function () {
-    const old = getJson('SCHEDULE', null);
+    let old = getJson('SCHEDULE', null);
+    // Сменилась группа — начинаем с чистого листа, без рассылки «Изменился график»
+    if (old && (old.group || '3.1') !== (body.group || CONFIG.GROUP)) old = null;
     const oldDays = freshDays(old);
     const newDays = body.days || {};
     if (old) {
@@ -554,6 +556,7 @@ function handleSchedule(body) {
       days: Object.keys(newDays).length ? newDays : oldDays,
       update: body.update,
       fetched_at: body.fetched_at,
+      group: body.group || CONFIG.GROUP,
     });
   });
   if (changes.length) {
