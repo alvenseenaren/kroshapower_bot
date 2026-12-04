@@ -14,7 +14,7 @@ async def pick(pg, sel, text, want):
       return [...list].map(d => d.innerText.trim()).slice(0, 15);
     }""", sel)
     print("ITEMS", sel, json.dumps(items, ensure_ascii=False))
-    loc = pg.locator('[id$="autocomplete-list"] div, .autocomplete-items div').filter(has_text=re.compile(want))
+    loc = pg.locator('[id$="autocomplete-list"] div, .autocomplete-items div').filter(has_text=re.compile(want, re.I))
     n = await loc.count()
     print("MATCH", sel, n)
     if n:
