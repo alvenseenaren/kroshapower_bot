@@ -1,6 +1,25 @@
-"""Временная проверка: как устроена форма адреса на странице графиков (только чтение страницы)."""
-import asyncio
+"""Временная проверка: ввести адрес в форму как посетитель и прочитать таблицу «Лінія 1»."""
+import asyncio, json, re
 from playwright.async_api import async_playwright
+
+async def pick(pg, sel, text, want):
+    await pg.click(sel)
+    await pg.fill(sel, "")
+    await pg.type(sel, text, delay=80)
+    await asyncio.sleep(2)
+    items = await pg.evaluate("""(sel) => {
+      const inp = document.querySelector(sel);
+      const box = inp.closest('.form__group, .autocomplete, div');
+      const list = document.querySelectorAll(sel.replace('#','#') + 'autocomplete-list div, .autocomplete-items div, [id$="autocomplete-list"] div');
+      return [...list].map(d => d.innerText.trim()).slice(0, 15);
+    }""", sel)
+    print("ITEMS", sel, json.dumps(items, ensure_ascii=False))
+    loc = pg.locator('[id$="autocomplete-list"] div, .autocomplete-items div').filter(has_text=re.compile(want))
+    n = await loc.count()
+    print("MATCH", sel, n)
+    if n:
+        await loc.first.click()
+    await asyncio.sleep(1.5)
 
 async def main():
     async with async_playwright() as p:
@@ -9,22 +28,18 @@ async def main():
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
         pg = await ctx.new_page()
         await pg.goto("https://www.dtek-oem.com.ua/ua/shutdowns", wait_until="domcontentloaded", timeout=60000)
-        for _ in range(20):
-            if await pg.evaluate("() => !!(window.DisconSchedule && window.DisconSchedule.fact)"):
-                break
-            await asyncio.sleep(1.5)
-        form = await pg.evaluate("""() => {
-          const f = document.querySelector('#discon_form') || document.querySelector('form');
-          const pick = el => ({tag: el.tagName, id: el.id, name: el.name, cls: el.className, type: el.type, ph: el.placeholder});
-          return {
-            formId: f ? f.id : null,
-            inputs: f ? [...f.querySelectorAll('input,select,button')].map(pick) : [],
-            tabs: [...document.querySelectorAll('[class*=tab], [class*=line], [data-line]')].slice(0, 20).map(e => ({tag: e.tagName, id: e.id, cls: e.className, text: (e.innerText||'').trim().slice(0, 40)})),
-            dsKeys: Object.keys(window.DisconSchedule || {}),
-          };
+        await pg.wait_for_selector("#city", timeout=30000)
+        await asyncio.sleep(3)
+        await pick(pg, "#city", "Одеса", r"^м\.\s*Одеса$")
+        await pick(pg, "#street", "Зоопарк", r"Зоопаркова")
+        await pick(pg, "#house_num", "2", r"^2$")
+        await asyncio.sleep(4)
+        html = await pg.evaluate("""() => {
+          const t = document.querySelector('.discon-schedule-table') || document.querySelector('#tableRenderElem');
+          return t ? t.outerHTML : null;
         }""")
-        import json
-        print("FORM", json.dumps(form, ensure_ascii=False)[:4000])
+        print("TABLELEN", len(html or ""))
+        print("TABLE", (html or "")[:6000])
         await b.close()
 
 asyncio.run(main())
