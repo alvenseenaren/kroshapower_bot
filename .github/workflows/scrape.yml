@@ -32,7 +32,7 @@ jobs:
       - run: python -m playwright install --with-deps chromium
 
       - name: Забрать график и отправить боту
-        run: python debug_dump.py
+        run: python debug_net.py
         env:
           GAS_URL: ${{ secrets.GAS_URL }}
           SECRET: ${{ secrets.SECRET }}
