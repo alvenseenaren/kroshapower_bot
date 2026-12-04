@@ -71,8 +71,9 @@ async def main():
             print(f"\n=== День {day} ({ts}): ключи {keys}")
             if isinstance(groups, dict):
                 for g, hours in groups.items():
-                    if "3.1" in g or "3" == g[-1:] or not g.startswith("GPV"):
-                        print(f"  {g}: {short(hours, 1500)}")
+                    H = {"yes": "11", "no": "00", "first": "01", "second": "10", "maybe": "??", "mfirst": "?1", "msecond": "1?"}
+                    row = "".join(H.get(str(hours.get(str(h))), "x") for h in range(1, 25)) if isinstance(hours, dict) else short(hours)
+                    print(f"  {g:8} {row}")
         # Всё, где упоминаются линии, в других глобальных объектах
         names = await page.evaluate("() => Object.keys(window).filter(k => /discon|line|schedule|liniya|graph/i.test(k))")
         print("\n=== Глобальные переменные:", names)
