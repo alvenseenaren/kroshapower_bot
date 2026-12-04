@@ -9,7 +9,7 @@ const CONFIG = {
   BOT_TOKEN: 'ВСТАВЬ_ТОКЕН_ОТ_BOTFATHER',
   SECRET: 'ПРИДУМАЙ_ДЛИННЫЙ_СЕКРЕТ_БЕЗ_ПРОБЕЛОВ',
   WEBAPP_URL: 'ВСТАВЬ_АДРЕС_ВЕБ-ПРИЛОЖЕНИЯ_(заканчивается_на_/exec)',
-  GROUP: '3.1',
+  GROUP: '6.2', // Линия 1; фактическую группу присылает GitHub (GROUP в scrape.yml)
   SOC_ALERTS: [70, 50, 30], // напоминания о заряде Bluetti — только тебе в личку
   GH_TOKEN: '',                          // ключ GitHub (Actions: Read and write) — см. README
   GH_REPO: 'alvenseenaren/kroshapower_bot',
@@ -161,9 +161,14 @@ function freshDays(sched) {
   return res;
 }
 
+function currentGroup() {
+  const sched = getJson('SCHEDULE', null);
+  return (sched && sched.group) || CONFIG.GROUP;
+}
+
 function renderSchedule(withBluetti) {
   const sched = getJson('SCHEDULE', null);
-  const head = '⚡ Группа <b>' + CONFIG.GROUP + '</b>';
+  const head = '⚡ Группа <b>' + currentGroup() + '</b> (Линия 1)';
   if (!sched) return head + '\nГрафик ещё ни разу не загружался. Проверь GitHub Actions.';
   const days = freshDays(sched);
   const keys = Object.keys(days);
@@ -491,7 +496,7 @@ function handleUpdate(u) {
       setJson('CHATS', chats);
     });
     send(chatId,
-      'Я слежу за графиком отключений ДТЭК (Одесса), группа <b>' + CONFIG.GROUP + '</b>.\n\n' +
+      'Я слежу за графиком отключений ДТЭК (Одесса), группа <b>' + currentGroup() + '</b>.\n\n' +
       '/svet — есть ли сейчас свет (или просто напиши «есть свет?»)\n' +
       '/graph — график на сегодня и завтра\n' +
       '/stop — не присылать сюда уведомления\n\n' +
@@ -561,7 +566,7 @@ function handleSchedule(body) {
   });
   if (changes.length) {
     broadcast(changes.map(function (c) {
-      return c[0] + ' · группа <b>' + CONFIG.GROUP + '</b>\n' + renderDay(c[1], c[2]);
+      return c[0] + ' · группа <b>' + (body.group || CONFIG.GROUP) + '</b>\n' + renderDay(c[1], c[2]);
     }).join('\n\n'));
   }
 }
