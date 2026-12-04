@@ -17,11 +17,11 @@ import requests
 DTEK_URL = os.environ.get("DTEK_URL", "https://www.dtek-oem.com.ua/ua/shutdowns")
 GAS_URL = os.environ["GAS_URL"]          # адрес веб-приложения Apps Script
 SECRET = os.environ["SECRET"]            # тот же секрет, что в Apps Script
-GROUP = os.environ.get("GROUP", "6.2")        # запасной вариант, если адрес не сработает
+GROUP = os.environ.get("GROUP", "3.1")        # запасной вариант, если адрес не сработает
 CITY = os.environ.get("CITY", "")              # например: м. Одеса
 STREET = os.environ.get("STREET", "")          # например: вул. Зоопаркова
 HOUSE = os.environ.get("HOUSE", "")            # например: 2
-LINE = int(os.environ.get("LINE", "1"))        # номер вкладки «Лінія N»
+LINE = int(os.environ.get("LINE", "2"))        # номер вкладки «Лінія N»
 TZ = ZoneInfo("Europe/Kyiv")
 
 # Значения часа на сайте ДТЭК -> две получасовки.
@@ -239,6 +239,7 @@ def main():
         "type": "schedule",
         "ok": True,
         "group": group,
+        "line": LINE,
         "update": fact.get("update"),
         "fetched_at": datetime.now(TZ).isoformat(timespec="seconds"),
         "days": days,

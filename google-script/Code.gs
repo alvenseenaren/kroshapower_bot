@@ -9,7 +9,8 @@ const CONFIG = {
   BOT_TOKEN: 'ВСТАВЬ_ТОКЕН_ОТ_BOTFATHER',
   SECRET: 'ПРИДУМАЙ_ДЛИННЫЙ_СЕКРЕТ_БЕЗ_ПРОБЕЛОВ',
   WEBAPP_URL: 'ВСТАВЬ_АДРЕС_ВЕБ-ПРИЛОЖЕНИЯ_(заканчивается_на_/exec)',
-  GROUP: '6.2', // Линия 1; фактическую группу присылает GitHub (GROUP в scrape.yml)
+  GROUP: '3.1', // запасная; фактическую группу присылает GitHub по адресу
+  LINE: 2,       // какая «Лінія» на сайте — твоя квартира
   SOC_ALERTS: [70, 50, 30], // напоминания о заряде Bluetti — только тебе в личку
   GH_TOKEN: '',                          // ключ GitHub (Actions: Read and write) — см. README
   GH_REPO: 'alvenseenaren/kroshapower_bot',
@@ -165,10 +166,14 @@ function currentGroup() {
   const sched = getJson('SCHEDULE', null);
   return (sched && sched.group) || CONFIG.GROUP;
 }
+function currentLine() {
+  const sched = getJson('SCHEDULE', null);
+  return (sched && sched.line) || CONFIG.LINE || 1;
+}
 
 function renderSchedule(withBluetti) {
   const sched = getJson('SCHEDULE', null);
-  const head = '⚡ Группа <b>' + currentGroup() + '</b> (Линия 1)';
+  const head = '⚡ Группа <b>' + currentGroup() + '</b> (Линия ' + currentLine() + ')';
   if (!sched) return head + '\nГрафик ещё ни разу не загружался. Проверь GitHub Actions.';
   const days = freshDays(sched);
   const keys = Object.keys(days);
@@ -550,8 +555,11 @@ function handleSchedule(body) {
     let old = getJson('SCHEDULE', null);
     // Сменилась группа — начинаем с чистого листа, без рассылки «Изменился график».
     // Если раньше группа уже была известна, это ДТЭК перевёл линию — сообщим об этом.
-    if (old && (old.group || '3.1') !== (body.group || CONFIG.GROUP)) {
-      if (old.group) groupChange = [old.group, body.group || CONFIG.GROUP];
+    const newLine = body.line || CONFIG.LINE || 1;
+    if (old && ((old.group || '3.1') !== (body.group || CONFIG.GROUP) || (old.line && old.line !== newLine))) {
+      // Сообщаем только если линия та же, а группа у неё сменилась (это сделал ДТЭК).
+      // Если поменяли саму линию в настройках — молча начинаем заново.
+      if (old.group && old.line && old.line === newLine) groupChange = [old.group, body.group || CONFIG.GROUP, newLine];
       old = null;
     }
     const oldDays = freshDays(old);
@@ -567,11 +575,12 @@ function handleSchedule(body) {
       update: body.update,
       fetched_at: body.fetched_at,
       group: body.group || CONFIG.GROUP,
+      line: body.line || CONFIG.LINE || 1,
     });
   });
   if (groupChange) {
     const d = freshDays(getJson('SCHEDULE', null)), t = todayIso();
-    broadcast('ℹ️ ДТЭК перевёл Линию 1 из группы <b>' + groupChange[0] + '</b> в группу <b>' + groupChange[1] + '</b>.' +
+    broadcast('ℹ️ ДТЭК перевёл Линию ' + groupChange[2] + ' из группы <b>' + groupChange[0] + '</b> в группу <b>' + groupChange[1] + '</b>.' +
       (d[t] ? '\n\n' + renderDay(t, d[t]) : ''));
   }
   if (changes.length) {
