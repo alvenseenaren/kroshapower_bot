@@ -9,7 +9,7 @@ const CONFIG = {
   BOT_TOKEN: 'ВСТАВЬ_ТОКЕН_ОТ_BOTFATHER',
   SECRET: 'ПРИДУМАЙ_ДЛИННЫЙ_СЕКРЕТ_БЕЗ_ПРОБЕЛОВ',
   WEBAPP_URL: 'ВСТАВЬ_АДРЕС_ВЕБ-ПРИЛОЖЕНИЯ_(заканчивается_на_/exec)',
-  GROUP: '6.2',
+  GROUP: '3.1',
   SOC_ALERTS: [70, 50, 30], // напоминания о заряде Bluetti — только тебе в личку
   GH_TOKEN: '',                          // ключ GitHub (Actions: Read and write) — см. README
   GH_REPO: 'alvenseenaren/kroshapower_bot',
