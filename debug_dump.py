@@ -24,7 +24,15 @@ async def main():
         ds = None
         for _ in range(30):
             try:
-                ds = await page.evaluate("() => window.DisconSchedule ? JSON.parse(JSON.stringify(window.DisconSchedule)) : null")
+                ds = await page.evaluate("""() => {
+                    const d = window.DisconSchedule; if (!d) return null;
+                    const r = {};
+                    for (const k of Object.keys(d)) {
+                        try { r[k] = typeof d[k] === 'function' ? 'function' : JSON.parse(JSON.stringify(d[k])); }
+                        catch (e) { r[k] = 'не читается: ' + e; }
+                    }
+                    return r;
+                }""")
             except Exception:
                 ds = None
             if ds and ds.get("fact"):
