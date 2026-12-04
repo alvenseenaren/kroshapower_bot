@@ -118,6 +118,15 @@ def main():
         return
     days = group_days(fact, GROUP)
     print(f"Группа {GROUP}, дни: {list(days)}; обновлено ДТЭК: {fact.get('update')}")
+    # Отладка: что именно пришло (1 свет, 0 нет, ? возможно; 48 получасов)
+    print("Ключи fact:", list(fact.keys()))
+    data = fact.get("data") or {}
+    if isinstance(data, dict):
+        for ts, groups in data.items():
+            names = list(groups.keys()) if isinstance(groups, dict) else type(groups).__name__
+            print(f"  день {ts}: группы {names}")
+    for d, sl in days.items():
+        print(f"  {d}: {sl}")
     send({
         "type": "schedule",
         "ok": True,
