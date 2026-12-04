@@ -545,10 +545,15 @@ function handleSchedule(body) {
     return;
   }
   let changes = [];
+  let groupChange = null;
   withLock(function () {
     let old = getJson('SCHEDULE', null);
-    // Сменилась группа — начинаем с чистого листа, без рассылки «Изменился график»
-    if (old && (old.group || '3.1') !== (body.group || CONFIG.GROUP)) old = null;
+    // Сменилась группа — начинаем с чистого листа, без рассылки «Изменился график».
+    // Если раньше группа уже была известна, это ДТЭК перевёл линию — сообщим об этом.
+    if (old && (old.group || '3.1') !== (body.group || CONFIG.GROUP)) {
+      if (old.group) groupChange = [old.group, body.group || CONFIG.GROUP];
+      old = null;
+    }
     const oldDays = freshDays(old);
     const newDays = body.days || {};
     if (old) {
@@ -564,6 +569,11 @@ function handleSchedule(body) {
       group: body.group || CONFIG.GROUP,
     });
   });
+  if (groupChange) {
+    const d = freshDays(getJson('SCHEDULE', null)), t = todayIso();
+    broadcast('ℹ️ ДТЭК перевёл Линию 1 из группы <b>' + groupChange[0] + '</b> в группу <b>' + groupChange[1] + '</b>.' +
+      (d[t] ? '\n\n' + renderDay(t, d[t]) : ''));
+  }
   if (changes.length) {
     broadcast(changes.map(function (c) {
       return c[0] + ' · группа <b>' + (body.group || CONFIG.GROUP) + '</b>\n' + renderDay(c[1], c[2]);

@@ -17,7 +17,11 @@ import requests
 DTEK_URL = os.environ.get("DTEK_URL", "https://www.dtek-oem.com.ua/ua/shutdowns")
 GAS_URL = os.environ["GAS_URL"]          # адрес веб-приложения Apps Script
 SECRET = os.environ["SECRET"]            # тот же секрет, что в Apps Script
-GROUP = os.environ.get("GROUP", "3.1")
+GROUP = os.environ.get("GROUP", "6.2")        # запасной вариант, если адрес не сработает
+CITY = os.environ.get("CITY", "")              # например: м. Одеса
+STREET = os.environ.get("STREET", "")          # например: вул. Зоопаркова
+HOUSE = os.environ.get("HOUSE", "")            # например: 2
+LINE = int(os.environ.get("LINE", "1"))        # номер вкладки «Лінія N»
 TZ = ZoneInfo("Europe/Kyiv")
 
 # Значения часа на сайте ДТЭК -> две получасовки.
@@ -36,6 +40,77 @@ def extract_fact_from_html(html: str):
         return json.JSONDecoder().raw_decode(html, m.end())[0]
     except json.JSONDecodeError:
         return None
+
+
+# Классы клеток таблицы на сайте -> две получасовки (1 свет, 0 нет, ? возможно)
+CELL = {
+    "cell-non-scheduled": "11",
+    "cell-scheduled": "00",
+    "cell-first-half": "01",
+    "cell-second-half": "10",
+}
+
+
+def cells_to_slots(classes):
+    out = ""
+    for c in classes:
+        if "maybe" in c:
+            out += "??"
+        else:
+            out += next((v for k, v in CELL.items() if k in c.split()), "11")
+    return out if len(out) == 48 else None
+
+
+async def close_popups(page):
+    for _ in range(3):
+        if await page.locator(".micromodal-slide.is-open").count():
+            btn = page.locator(".micromodal-slide.is-open [data-micromodal-close]")
+            if await btn.count():
+                await btn.first.click()
+            else:
+                await page.keyboard.press("Escape")
+            await asyncio.sleep(1)
+
+
+async def pick(page, sel, text, want):
+    """Ввести текст в поле и выбрать подсказку — как это делает посетитель."""
+    await page.click(sel)
+    await page.fill(sel, "")
+    await page.type(sel, text, delay=60)
+    loc = page.locator('[id$="autocomplete-list"] div, .autocomplete-items div').filter(
+        has_text=re.compile(want, re.I)
+    )
+    await loc.first.wait_for(timeout=15000)
+    await loc.first.click()
+    await asyncio.sleep(1.5)
+
+
+async def read_line_table(page):
+    """Клетки таблицы нужной линии (24 штуки) или None."""
+    return await page.evaluate(
+        """(line) => {
+          const tables = [...document.querySelectorAll('table')].filter(t => t.querySelectorAll('td[class*="cell-"]').length >= 24);
+          const t = tables[Math.min(line, tables.length) - 1];
+          if (!t) return null;
+          return [...t.querySelectorAll('td[class*="cell-"]')].slice(0, 24).map(td => td.className);
+        }""",
+        LINE,
+    )
+
+
+async def read_address(page):
+    """Вводит адрес и читает вкладку «Лінія N» на сегодня."""
+    await page.wait_for_selector("#discon_form #city", timeout=30000)
+    await asyncio.sleep(2)
+    await close_popups(page)
+    await pick(page, "#discon_form #city", CITY.split(".")[-1].strip()[:5], r"^\s*" + re.escape(CITY) + r"\s*$")
+    await pick(page, "#discon_form #street", STREET.split(".")[-1].strip()[:6], r"^\s*" + re.escape(STREET) + r"\s*$")
+    await pick(page, "#discon_form #house_num", HOUSE, r"^\s*" + re.escape(HOUSE) + r"\s*$")
+    await asyncio.sleep(4)
+    today = await read_line_table(page)
+    # Завтрашний график берём из опубликованных данных той же группы (см. main):
+    # вкладка «на завтра» может быть пустой, пока ДТЭК не выложил график.
+    return {"today": cells_to_slots(today)} if today else {}
 
 
 async def fetch_fact():
@@ -64,14 +139,20 @@ async def fetch_fact():
                     # страница перезагрузилась (защита сайта) — подождём и попробуем снова
                     fact = None
                 if fact:
-                    return fact
+                    break
                 await asyncio.sleep(1.5)
-            html = await page.content()
-            fact = extract_fact_from_html(html)
+            if not fact:
+                fact = extract_fact_from_html(await page.content())
             if fact is None:
                 title = await page.title()
                 raise RuntimeError(f"На странице нет графика (заголовок: {title!r})")
-            return fact
+            addr = {}
+            if CITY and STREET and HOUSE:
+                try:
+                    addr = await read_address(page)
+                except Exception as e:
+                    print("Не удалось прочитать график по адресу, беру по группе:", e)
+            return fact, addr
         finally:
             await browser.close()
 
@@ -103,10 +184,10 @@ def send(payload: dict):
 
 
 def main():
-    fact, err = None, None
+    fact, addr, err = None, {}, None
     for attempt in range(3):  # сайт иногда перезагружает страницу — пробуем до 3 раз
         try:
-            fact = asyncio.run(fetch_fact())
+            fact, addr = asyncio.run(fetch_fact())
             break
         except Exception as e:
             err = e
@@ -116,8 +197,22 @@ def main():
         # Не роняем запуск: разовый сбой не повод слать письмо. Если сбои долгие,
         # бот сам покажет в /graph «Давно не удавалось обновить график».
         return
-    days = group_days(fact, GROUP)
-    print(f"Группа {GROUP}, дни: {list(days)}; обновлено ДТЭК: {fact.get('update')}")
+    group = GROUP
+    today_iso = datetime.now(TZ).date().isoformat()
+    if addr.get("today"):
+        # Какая группа сейчас у «Лінія N» по адресу — ищем совпадение среди всех групп
+        groups = sorted({k[3:] for g in (fact.get("data") or {}).values() if isinstance(g, dict) for k in g})
+        matches = [g for g in groups if group_days(fact, g).get(today_iso) == addr["today"]]
+        group = GROUP if GROUP in matches else (matches[0] if matches else f"Линия {LINE}")
+        print(f"По адресу Лінія {LINE}: совпадает с группами {matches} -> {group}")
+        days = {today_iso: addr["today"]}
+        if group in groups:
+            for d, sl in group_days(fact, group).items():
+                if d > today_iso:
+                    days[d] = sl
+    else:
+        days = group_days(fact, GROUP)
+    print(f"Группа {group}, дни: {list(days)}; обновлено ДТЭК: {fact.get('update')}")
     # Отладка: что именно пришло (1 свет, 0 нет, ? возможно; 48 получасов)
     print("Ключи fact:", list(fact.keys()))
     data = fact.get("data") or {}
@@ -131,7 +226,7 @@ def main():
     send({
         "type": "schedule",
         "ok": True,
-        "group": GROUP,
+        "group": group,
         "update": fact.get("update"),
         "fetched_at": datetime.now(TZ).isoformat(timespec="seconds"),
         "days": days,
