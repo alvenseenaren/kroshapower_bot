@@ -12,7 +12,7 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -32,7 +32,7 @@ jobs:
       - run: python -m playwright install --with-deps chromium
 
       - name: Забрать график и отправить боту
-        run: python scrape.py
+        run: python debug_dump.py
         env:
           GAS_URL: ${{ secrets.GAS_URL }}
           SECRET: ${{ secrets.SECRET }}
