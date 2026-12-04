@@ -127,9 +127,7 @@ def main():
             print(f"  день {ts}: группы {names}")
     for d, sl in days.items():
         print(f"  {d}: {sl}")
-    for g in ["1.1","1.2","2.1","2.2","3.1","3.2","4.1","4.2","5.1","5.2","6.1","6.2"]:
-        for d, sl in group_days(fact, g).items():
-            print(f"  все группы {g} {d}: {sl}")
+
     send({
         "type": "schedule",
         "ok": True,
