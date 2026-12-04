@@ -173,7 +173,7 @@ function currentLine() {
 
 function renderSchedule(withBluetti) {
   const sched = getJson('SCHEDULE', null);
-  const head = '⚡ Группа <b>' + currentGroup() + '</b> (Линия ' + currentLine() + ')';
+  const head = '⚡ <b>График отключений</b>';
   if (!sched) return head + '\nГрафик ещё ни разу не загружался. Проверь GitHub Actions.';
   const days = freshDays(sched);
   const keys = Object.keys(days);
@@ -501,7 +501,7 @@ function handleUpdate(u) {
       setJson('CHATS', chats);
     });
     send(chatId,
-      'Я слежу за графиком отключений ДТЭК (Одесса), группа <b>' + currentGroup() + '</b>.\n\n' +
+      'Я слежу за графиком отключений ДТЭК (Одесса) для нашего дома.\n\n' +
       '/svet — есть ли сейчас свет (или просто напиши «есть свет?»)\n' +
       '/graph — график на сегодня и завтра\n' +
       '/stop — не присылать сюда уведомления\n\n' +
@@ -550,18 +550,13 @@ function handleSchedule(body) {
     return;
   }
   let changes = [];
-  let groupChange = null;
   withLock(function () {
     let old = getJson('SCHEDULE', null);
     // Сменилась группа — начинаем с чистого листа, без рассылки «Изменился график».
     // Если раньше группа уже была известна, это ДТЭК перевёл линию — сообщим об этом.
     const newLine = body.line || CONFIG.LINE || 1;
-    if (old && ((old.group || '3.1') !== (body.group || CONFIG.GROUP) || (old.line && old.line !== newLine))) {
-      // Сообщаем только если линия та же, а группа у неё сменилась (это сделал ДТЭК).
-      // Если поменяли саму линию в настройках — молча начинаем заново.
-      if (old.group && old.line && old.line === newLine) groupChange = [old.group, body.group || CONFIG.GROUP, newLine];
-      old = null;
-    }
+    // Поменяли линию в настройках — молча начинаем заново
+    if (old && old.line && old.line !== newLine) old = null;
     const oldDays = freshDays(old);
     const newDays = body.days || {};
     if (old) {
@@ -578,14 +573,9 @@ function handleSchedule(body) {
       line: body.line || CONFIG.LINE || 1,
     });
   });
-  if (groupChange) {
-    const d = freshDays(getJson('SCHEDULE', null)), t = todayIso();
-    broadcast('ℹ️ ДТЭК перевёл Линию ' + groupChange[2] + ' из группы <b>' + groupChange[0] + '</b> в группу <b>' + groupChange[1] + '</b>.' +
-      (d[t] ? '\n\n' + renderDay(t, d[t]) : ''));
-  }
   if (changes.length) {
     broadcast(changes.map(function (c) {
-      return c[0] + ' · группа <b>' + (body.group || CONFIG.GROUP) + '</b>\n' + renderDay(c[1], c[2]);
+      return c[0] + '\n' + renderDay(c[1], c[2]);
     }).join('\n\n'));
   }
 }

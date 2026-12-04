@@ -215,7 +215,8 @@ def main():
         # Какая группа сейчас у «Лінія N» по адресу — ищем совпадение среди всех групп
         groups = sorted({k[3:] for g in (fact.get("data") or {}).values() if isinstance(g, dict) for k in g})
         matches = [g for g in groups if group_days(fact, g).get(today_iso) == addr["today"]]
-        group = GROUP if GROUP in matches else (matches[0] if matches else f"Линия {LINE}")
+        # Если таблица по адресу ни с одной группой не совпала (ДТЭК как раз обновляет данные) — остаёмся на своей
+        group = GROUP if (GROUP in matches or not matches) else matches[0]
         print(f"По адресу Лінія {LINE}: совпадает с группами {matches} -> {group}")
         days = {today_iso: addr["today"]}
         if group in groups:
