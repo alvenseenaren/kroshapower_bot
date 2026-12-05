@@ -40,3 +40,28 @@ jobs:
           # а группа у квартиры постоянная. Линия оставлена только для совместимости.
           LINE: "2"
           GROUP: "3.1"
+
+  dnipro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Кэш браузера
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.49.1
+      - run: python -m playwright install --with-deps chromium
+      - name: Днепр — забрать график и отправить второму боту
+        run: python scrape.py
+        env:
+          DTEK_URL: https://www.dtek-dnem.com.ua/ua/shutdowns
+          GAS_URL: ${{ secrets.GAS_URL_DNIPRO }}
+          SECRET: ${{ secrets.SECRET_DNIPRO }}
+          GROUP: "17.1"
+          LINE: "1"

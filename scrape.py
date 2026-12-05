@@ -15,8 +15,8 @@ from zoneinfo import ZoneInfo
 import requests
 
 DTEK_URL = os.environ.get("DTEK_URL", "https://www.dtek-oem.com.ua/ua/shutdowns")
-GAS_URL = os.environ["GAS_URL"]          # адрес веб-приложения Apps Script
-SECRET = os.environ["SECRET"]            # тот же секрет, что в Apps Script
+GAS_URL = os.environ.get("GAS_URL", "")  # адрес веб-приложения Apps Script (пусто — только вывести в лог)
+SECRET = os.environ.get("SECRET", "")    # тот же секрет, что в Apps Script
 GROUP = os.environ.get("GROUP", "3.1")        # запасной вариант, если адрес не сработает
 CITY = os.environ.get("CITY", "")              # например: м. Одеса
 STREET = os.environ.get("STREET", "")          # например: вул. Зоопаркова
@@ -191,6 +191,9 @@ def group_days(fact: dict, group: str) -> dict:
 
 
 def send(payload: dict):
+    if not GAS_URL:
+        print("GAS_URL не задан — никуда не отправляю")
+        return
     r = requests.post(f"{GAS_URL}?key={SECRET}", json=payload, timeout=60)
     print("Apps Script ответил:", r.status_code, r.text[:200])
 
