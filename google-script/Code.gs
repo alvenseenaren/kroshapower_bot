@@ -188,7 +188,8 @@ function renderSchedule(withBluetti) {
   const status = lightNow ? '💡 <b>Сейчас свет есть</b>' : '🌑 <b>Сейчас света нет</b>';
   const waitTomorrow = keys.indexOf(tomorrowIso()) < 0 ? '\n\n📅 На завтра график ждём, как только появится — я сообщу' : '';
   const bl = withBluetti ? bluettiLine() : '';
-  return head + '\n\n' + status + (cd ? '\n' + cd : '') + (bl ? '\n' + bl : '') + '\n\n' + body + waitTomorrow + '\n\n' + scheduleAge(sched);
+  const banner = regimeBanner();
+  return head + (banner ? '\n\n' + banner : '') + '\n\n' + status + (cd ? '\n' + cd : '') + (bl ? '\n' + bl : '') + '\n\n' + body + waitTomorrow + '\n\n' + scheduleAge(sched);
 }
 
 function scheduleAge(sched) {
@@ -283,6 +284,8 @@ function lightReport(skipPowerLine) {
   const agrees = !power || (power.on ? sch.state !== '0' : sch.state === '0');
   const cd = agrees ? countdownBlock() : '';
   if (cd) lines.push(cd);
+  const banner = regimeBanner();
+  if (banner) lines.unshift(banner);
   const days = freshDays(getJson('SCHEDULE', null));
   if (getJson('SCHEDULE', null) && !days[tomorrowIso()]) lines.push('📅 На завтра график ждём, как только появится — я сообщу');
   return lines.join('\n');
@@ -550,6 +553,7 @@ function handleSchedule(body) {
     });
     return;
   }
+  handleRegime(body.regime || '', body.notice || '');
   let changes = [];
   withLock(function () {
     let old = getJson('SCHEDULE', null);
@@ -579,6 +583,33 @@ function handleSchedule(body) {
       return c[0] + '\n' + renderDay(c[1], c[2]);
     }).join('\n\n'));
   }
+}
+
+// Экстренные/аварийные отключения: ДТЭК пишет об этом в объявлении на сайте.
+// Сообщаем, когда они начались и когда снова действуют обычные графики.
+// Смену режима принимаем после двух проверок подряд — чтобы не было ложных тревог.
+function handleRegime(regime, notice) {
+  if (!regime) return;
+  let msg = null;
+  withLock(function () {
+    const st = getJson('REGIME', { cur: null, pending: null, count: 0 });
+    if (regime === st.cur) { st.pending = null; st.count = 0; setJson('REGIME', st); return; }
+    if (st.pending === regime) st.count++; else { st.pending = regime; st.count = 1; }
+    if (st.count >= 2 || st.cur === null) {
+      const was = st.cur;
+      st.cur = regime; st.pending = null; st.count = 0; st.notice = notice; st.since = new Date().toISOString();
+      if (regime === 'emergency') msg = '🚨 <b>ДТЭК (' + (CONFIG.CITY || 'Одесса') + '): действуют экстренные/аварийные отключения</b>\nГрафики сейчас могут не соблюдаться — свет могут выключить в любой момент.';
+      else if (was === 'emergency') msg = '✅ <b>Экстренные отключения закончились</b>\nСнова действуют графики.';
+      if (msg && notice) msg += '\n\n<i>' + notice.replace(/[<>&]/g, '').slice(0, 500) + '</i>';
+    }
+    setJson('REGIME', st);
+  });
+  if (msg) broadcast(msg);
+}
+
+function regimeBanner() {
+  const st = getJson('REGIME', null);
+  return st && st.cur === 'emergency' ? '🚨 <b>Сейчас действуют экстренные отключения — графики могут не соблюдаться</b>' : '';
 }
 
 function setPower(on) {

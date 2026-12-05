@@ -151,15 +151,12 @@ async def fetch_fact():
                 await asyncio.sleep(1.5)
             if not fact:
                 fact = extract_fact_from_html(await page.content())
-            # Объявления на странице (экстренные/аварийные отключения и т.п.)
+            # Объявление на странице: какой режим отключений сегодня действует
             notice = await page.evaluate("""() => {
-              const pick = sel => [...document.querySelectorAll(sel)].map(e => (e.innerText || '').trim()).filter(Boolean);
-              return {
-                modal: pick('#modal-attention .m-attention__body, #modal-attention'),
-                alerts: pick('.m-attention, .attention, .alert, .notice, .discon-info, [class*="attention"], [class*="warning"]').slice(0, 8),
-              };
+              const e = document.querySelector('#modal-attention .m-attention__body') || document.querySelector('#modal-attention');
+              return e ? (e.innerText || '').trim() : '';
             }""")
-            print("NOTICE", json.dumps(notice, ensure_ascii=False)[:3000])
+            fact["_notice"] = notice
             if fact is None:
                 title = await page.title()
                 raise RuntimeError(f"На странице нет графика (заголовок: {title!r})")
@@ -176,6 +173,21 @@ async def fetch_fact():
             return fact, addr
         finally:
             await browser.close()
+
+
+
+def detect_regime(text: str) -> str:
+    """По тексту объявления ДТЭК: emergency / stabilization / '' (не понятно).
+    Смотрим на то, что «діють/застосовуються», а не на любое упоминание:
+    фраза «уникнути екстрених відключень» не значит, что они действуют."""
+    t = (text or "").lower().replace("’", "'")
+    m = re.findall(r"(?:діють|діє|застосовуються|застосовуємо|запроваджено|запроваджені|введено|введені)\s+([^.\n]{0,60}?)відключен", t)
+    found = " ".join(m)
+    if "екстрен" in found or "аварійн" in found:
+        return "emergency"
+    if "стабілізац" in found or "погодинн" in found or "графік" in found:
+        return "stabilization"
+    return ""
 
 
 def group_days(fact: dict, group: str) -> dict:
@@ -238,6 +250,9 @@ def main():
     else:
         days = group_days(fact, GROUP)
     print(f"Группа {group}, дни: {list(days)}; обновлено ДТЭК: {fact.get('update')}")
+    notice = (fact.get("_notice") or "").replace("Шановні клієнти!", "").strip()
+    regime = detect_regime(notice)
+    print(f"Режим: {regime or '—'}; объявление: {notice[:120]!r}")
     # Отладка: что именно пришло (1 свет, 0 нет, ? возможно; 48 получасов)
     print("Ключи fact:", list(fact.keys()))
     data = fact.get("data") or {}
@@ -253,6 +268,8 @@ def main():
         "ok": True,
         "group": group,
         "line": LINE,
+        "regime": regime,
+        "notice": notice[:700],
         "update": fact.get("update"),
         "fetched_at": datetime.now(TZ).isoformat(timespec="seconds"),
         "days": days,
