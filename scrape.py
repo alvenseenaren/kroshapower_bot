@@ -151,6 +151,15 @@ async def fetch_fact():
                 await asyncio.sleep(1.5)
             if not fact:
                 fact = extract_fact_from_html(await page.content())
+            # Объявления на странице (экстренные/аварийные отключения и т.п.)
+            notice = await page.evaluate("""() => {
+              const pick = sel => [...document.querySelectorAll(sel)].map(e => (e.innerText || '').trim()).filter(Boolean);
+              return {
+                modal: pick('#modal-attention .m-attention__body, #modal-attention'),
+                alerts: pick('.m-attention, .attention, .alert, .notice, .discon-info, [class*="attention"], [class*="warning"]').slice(0, 8),
+              };
+            }""")
+            print("NOTICE", json.dumps(notice, ensure_ascii=False)[:3000])
             if fact is None:
                 title = await page.title()
                 raise RuntimeError(f"На странице нет графика (заголовок: {title!r})")
