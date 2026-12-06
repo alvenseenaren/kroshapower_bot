@@ -15,6 +15,7 @@ const CONFIG = {
   SOC_ALERTS: [70, 50, 30], // напоминания о заряде Bluetti — только тебе в личку
   GH_TOKEN: '',                          // ключ GitHub (Actions: Read and write) — см. README
   GH_REPO: 'alvenseenaren/kroshapower_bot',
+  REMIND_MINUTES: 5,                     // напоминание за N минут до отключения (0 — выключить)
   CHECK_MINUTES: 10,                     // как часто проверять сайт ДТЭК: 5, 10, 15 или 30
 };
 // ===============================================================
@@ -675,6 +676,44 @@ function setupGithubTrigger() {
   console.log(code === 204 ? 'GitHub принял команду — проверка запущена' : 'GitHub ответил ' + code + ' — проверь GH_TOKEN');
   ScriptApp.newTrigger('kickGithub').timeBased().everyMinutes(CONFIG.CHECK_MINUTES).create();
   console.log('Таймер: каждые ' + CONFIG.CHECK_MINUTES + ' мин');
+}
+
+/** Вызывается таймером раз в минуту: за REMIND_MINUTES до отключения по графику пишет во все чаты. */
+function remindBeforeOff() {
+  const ahead = CONFIG.REMIND_MINUTES || 0;
+  if (!ahead) return;
+  const sched = getJson('SCHEDULE', null);
+  if (!sched) return;
+  const days = freshDays(sched), t = todayIso();
+  if (!days[t]) return;
+  let s = days[t];
+  const tm = Object.keys(days).filter(function (d) { return d > t; })[0];
+  if (tm) s += days[tm];
+  const n = new Date(), nowMin = Number(fmt(n, 'H')) * 60 + Number(fmt(n, 'm'));
+  for (let k = 0; k < s.length; k++) {
+    if (s[k] !== '0' || (k > 0 && s[k - 1] === '0')) continue;   // только начало отключения
+    const left = k * 30 - nowMin;
+    if (left <= 0 || left > ahead) continue;
+    const key = (k >= 48 ? tm : t) + '@' + slotTime(k % 48);
+    const done = getJson('REMINDED', []);
+    if (done.indexOf(key) >= 0) return;
+    let e = k;
+    while (e < s.length && s[e] === '0') e++;
+    done.push(key);
+    setJson('REMINDED', done.slice(-20));
+    broadcast('⏰ <b>Через ' + left + ' мин отключение света</b> (в ' + slotTime(k % 48) + ')\n' +
+      '🔴 ' + slotTime(k % 48) + '–' + slotTime(e % 48 || (e ? 48 : 0)) + ', без света ' + fmtDuration((e - k) * 30 * 60000));
+    return;
+  }
+}
+
+/** Запусти один раз: включает напоминания за 5 минут до отключения. */
+function setupReminders() {
+  ScriptApp.getProjectTriggers().forEach(function (tr) {
+    if (tr.getHandlerFunction() === 'remindBeforeOff') ScriptApp.deleteTrigger(tr);
+  });
+  ScriptApp.newTrigger('remindBeforeOff').timeBased().everyMinutes(1).create();
+  console.log('Напоминания включены: за ' + CONFIG.REMIND_MINUTES + ' мин до отключения');
 }
 
 /** Тест: делает вид, что свет пропал/появился. */
