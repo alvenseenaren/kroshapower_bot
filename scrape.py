@@ -119,7 +119,7 @@ async def read_address(page):
     info = await page.evaluate("""() => {
       const cands = [...document.querySelectorAll('div, p, section')].filter(e => {
         const t = (e.innerText || '');
-        return /Дата оновлення інформації|Орієнтовний час|Причина|Час початку/i.test(t) && t.length < 1500;
+        return /Дата оновлення інформації|Орієнтовний час відновлення/.test(t) && t.length < 1500;
       });
       cands.sort((a, b) => (a.innerText || '').length - (b.innerText || '').length);
       return cands.length ? cands[0].innerText.trim() : '';
@@ -203,7 +203,7 @@ def parse_outage(text: str) -> dict:
     if not t:
         return {}
     def grab(pattern):
-        m = re.search(pattern, t, re.I)
+        m = re.search(pattern, t)  # с учётом регистра: «Причина:» в плашке, а не «основна причина» в советах
         return m.group(1).strip(" .,;–-") if m else ""
     reason = grab(r"Причина[^:–-]*[:–-]\s*(.+?)(?:Час початку|Орієнтовний|Дата оновлення|$)")
     start = grab(r"Час початку[^:–-]*[:–-]\s*(.+?)(?:Орієнтовний|Причина|Дата оновлення|$)")
