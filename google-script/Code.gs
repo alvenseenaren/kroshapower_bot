@@ -15,7 +15,8 @@ const CONFIG = {
   SOC_ALERTS: [70, 50, 30], // напоминания о заряде Bluetti — только тебе в личку
   GH_TOKEN: '',                          // ключ GitHub (Actions: Read and write) — см. README
   GH_REPO: 'alvenseenaren/kroshapower_bot',
-  REMIND_MINUTES: 10,                     // напоминание за N минут до отключения (0 — выключить)
+  REMIND_MINUTES: 10,
+  SAD_MESSAGES: true,                    // в начале отключения — сообщение с грустной фразой                     // напоминание за N минут до отключения (0 — выключить)
   CHECK_MINUTES: 10,                     // как часто проверять сайт ДТЭК: 5, 10, 15 или 30
 };
 // ===============================================================
@@ -723,6 +724,27 @@ function setupGithubTrigger() {
   console.log('Таймер: каждые ' + CONFIG.CHECK_MINUTES + ' мин');
 }
 
+const SAD_PHRASES = [
+  'Свет ушёл. Обещал вернуться 🥲',
+  'Холодильник плачет, роутер молчит, мы держимся 🕯',
+  'Минута молчания по Wi-Fi 📵',
+  'Тьма пришла. Ровно по графику, хоть кто-то пунктуальный 🌚',
+  'Включаем режим «пещерный человек» 🦴🔥',
+  'Кот в каске пошёл чинить, но его не пустили 🐱⛑',
+  'Самое время вспомнить, что у книги не садится батарея 📖',
+  'Пора доставать свечи и душевные разговоры 🕯',
+  'Темнота — друг молодёжи, но не холодильника 🧊',
+  'Повербанки, на позиции! 🔋',
+  'Кто последний — выключите свет... а, уже 😶',
+  'Ещё пара таких графиков — и мы станем совами 🦉',
+  'Чайник грустит. Мы тоже ☕️',
+  'Отличный повод выйти на улицу. Там хотя бы фонари... ой, нет 🌑',
+];
+
+function sadPhrase() {
+  return SAD_PHRASES[Math.floor(Math.random() * SAD_PHRASES.length)];
+}
+
 /** Вызывается таймером раз в минуту: за REMIND_MINUTES до отключения по графику пишет во все чаты. */
 function remindBeforeOff() {
   const ahead = CONFIG.REMIND_MINUTES || 0;
@@ -735,6 +757,7 @@ function remindBeforeOff() {
   const tm = Object.keys(days).filter(function (d) { return d > t; })[0];
   if (tm) s += days[tm];
   const n = new Date(), nowMin = Number(fmt(n, 'H')) * 60 + Number(fmt(n, 'm'));
+  if (CONFIG.SAD_MESSAGES) announceOffStart(s, t, tm, nowMin);
   for (let k = 0; k < s.length; k++) {
     if (s[k] !== '0' || (k > 0 && s[k - 1] === '0')) continue;   // только начало отключения
     const left = k * 30 - nowMin;
@@ -752,7 +775,26 @@ function remindBeforeOff() {
   }
 }
 
-/** Запусти один раз: включает напоминания за 5 минут до отключения. */
+// В момент начала отключения по графику (в первые 3 минуты): «Свет выключили» + грустная фраза
+function announceOffStart(s, t, tm, nowMin) {
+  for (let k = 0; k < 48; k++) {
+    if (s[k] !== '0' || (k > 0 && s[k - 1] === '0')) continue;
+    const since = nowMin - k * 30;
+    if (since < 0 || since > 3) continue;
+    const key = 'off ' + t + '@' + slotTime(k);
+    const done = getJson('REMINDED', []);
+    if (done.indexOf(key) >= 0) return;
+    let e = k;
+    while (e < s.length && s[e] === '0') e++;
+    done.push(key);
+    setJson('REMINDED', done.slice(-20));
+    broadcast('🌑 <b>Свет выключили по графику</b>\nДадут ' + (e >= 48 ? 'завтра в ' : 'в ') + slotTime(e % 48) +
+      ' (через ' + fmtDuration((e * 30 - nowMin) * 60000) + ')\n\n<i>' + sadPhrase() + '</i>');
+    return;
+  }
+}
+
+/** Запусти один раз: включает напоминания за 10 минут до отключения. */
 function setupReminders() {
   ScriptApp.getProjectTriggers().forEach(function (tr) {
     if (tr.getHandlerFunction() === 'remindBeforeOff') ScriptApp.deleteTrigger(tr);
