@@ -15,7 +15,7 @@ const CONFIG = {
   SOC_ALERTS: [70, 50, 30], // напоминания о заряде Bluetti — только тебе в личку
   GH_TOKEN: '',                          // ключ GitHub (Actions: Read and write) — см. README
   GH_REPO: 'alvenseenaren/kroshapower_bot',
-  REMIND_MINUTES: 5,                     // напоминание за N минут до отключения (0 — выключить)
+  REMIND_MINUTES: 10,                     // напоминание за N минут до отключения (0 — выключить)
   CHECK_MINUTES: 10,                     // как часто проверять сайт ДТЭК: 5, 10, 15 или 30
 };
 // ===============================================================
@@ -189,7 +189,7 @@ function renderSchedule(withBluetti) {
   const status = lightNow ? '💡 <b>Сейчас свет есть</b>' : '🌑 <b>Сейчас света нет</b>';
   const waitTomorrow = keys.indexOf(tomorrowIso()) < 0 ? '\n\n📅 На завтра график ждём, как только появится — я сообщу' : '';
   const bl = withBluetti ? bluettiLine() : '';
-  const banner = regimeBanner();
+  const banner = [regimeBanner(), outageBanner()].filter(Boolean).join('\n');
   return head + (banner ? '\n\n' + banner : '') + '\n\n' + status + (cd ? '\n' + cd : '') + (bl ? '\n' + bl : '') + '\n\n' + body + waitTomorrow + '\n\n' + scheduleAge(sched);
 }
 
@@ -285,7 +285,7 @@ function lightReport(skipPowerLine) {
   const agrees = !power || (power.on ? sch.state !== '0' : sch.state === '0');
   const cd = agrees ? countdownBlock() : '';
   if (cd) lines.push(cd);
-  const banner = regimeBanner();
+  const banner = [regimeBanner(), outageBanner()].filter(Boolean).join('\n');
   if (banner) lines.unshift(banner);
   const days = freshDays(getJson('SCHEDULE', null));
   if (getJson('SCHEDULE', null) && !days[tomorrowIso()]) lines.push('📅 На завтра график ждём, как только появится — я сообщу');
@@ -555,6 +555,7 @@ function handleSchedule(body) {
     return;
   }
   handleRegime(body.regime || '', body.notice || '');
+  if (body.outage) handleOutage(body.outage);
   let changes = [];
   withLock(function () {
     let old = getJson('SCHEDULE', null);
@@ -606,6 +607,50 @@ function handleRegime(regime, notice) {
     setJson('REGIME', st);
   });
   if (msg) broadcast(msg);
+}
+
+// Отключение по адресу (экстренное/аварийное): берём из плашки на сайте ДТЭК после ввода адреса.
+// Плановые отключения по графику здесь не дублируем — о них и так есть график и напоминание.
+function isScheduledReason(r) { return /стабіліз|графік|гпв|погодин/i.test(r || ''); }
+
+function handleOutage(o) {
+  if (typeof o.active !== 'boolean') return;          // адрес не прочитался — ничего не меняем
+  const on = o.active && !isScheduledReason(o.reason);
+  let msg = null;
+  withLock(function () {
+    const st = getJson('OUTAGE', { cur: false, pending: null, count: 0 });
+    if (on === st.cur) {
+      st.pending = null; st.count = 0;
+      if (on && o.until && st.until && o.until !== st.until) {
+        msg = '🕒 <b>ДТЭК сдвинул время восстановления</b>: до ' + o.until + ' (было до ' + st.until + ')';
+      }
+      if (on) Object.assign(st, { reason: o.reason, start: o.start, until: o.until });
+      setJson('OUTAGE', st);
+      return;
+    }
+    if (st.pending === on) st.count++; else { st.pending = on; st.count = 1; }
+    if (st.count >= 2) {
+      st.cur = on; st.pending = null; st.count = 0;
+      if (on) {
+        Object.assign(st, { reason: o.reason, start: o.start, until: o.until });
+        msg = '🚨 <b>Отключение света по нашему адресу</b>' +
+          (o.reason ? '\nПричина: ' + o.reason : '') +
+          (o.start ? '\nНачало: ' + o.start : '') +
+          (o.until ? '\n🔧 Восстановят: до ' + o.until : '\n🔧 Время восстановления ДТЭК пока не указал');
+      } else {
+        msg = '✅ <b>Отключение по адресу закончилось</b> (по данным ДТЭК)';
+        st.reason = st.start = st.until = '';
+      }
+    }
+    setJson('OUTAGE', st);
+  });
+  if (msg) broadcast(msg);
+}
+
+function outageBanner() {
+  const st = getJson('OUTAGE', null);
+  if (!st || !st.cur) return '';
+  return '🚨 <b>Отключение по адресу</b>' + (st.reason ? ': ' + st.reason : '') + (st.until ? '\n🔧 Восстановят: до ' + st.until : '');
 }
 
 function regimeBanner() {

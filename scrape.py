@@ -107,7 +107,7 @@ async def read_line_table(page):
 
 
 async def read_address(page):
-    """Вводит адрес и читает вкладку «Лінія N» на сегодня."""
+    """Вводит адрес и читает плашку с информацией об отключении по этому адресу."""
     await page.wait_for_selector("#discon_form #city", timeout=30000)
     await asyncio.sleep(4)  # объявление на сайте всплывает с задержкой
     await close_popups(page)
@@ -115,10 +115,16 @@ async def read_address(page):
     await pick(page, "#discon_form #street", STREET.split(".")[-1].strip()[:6], r"^\s*" + re.escape(STREET) + r"\s*$")
     await pick(page, "#discon_form #house_num", HOUSE, r"^\s*" + re.escape(HOUSE) + r"\s*$")
     await asyncio.sleep(4)
-    today = await read_line_table(page)
-    # Завтрашний график берём из опубликованных данных той же группы (см. main):
-    # вкладка «на завтра» может быть пустой, пока ДТЭК не выложил график.
-    return {"today": cells_to_slots(today)} if today else {}
+    # Плашка с информацией по адресу: при экстренных/аварийных там причина и время восстановления
+    info = await page.evaluate("""() => {
+      const cands = [...document.querySelectorAll('div, p, section')].filter(e => {
+        const t = (e.innerText || '');
+        return /Дата оновлення інформації|Орієнтовний час|Причина|Час початку/i.test(t) && t.length < 1500;
+      });
+      cands.sort((a, b) => (a.innerText || '').length - (b.innerText || '').length);
+      return cands.length ? cands[0].innerText.trim() : '';
+    }""")
+    return {"info": info}
 
 
 async def fetch_fact():
@@ -190,6 +196,22 @@ def detect_regime(text: str) -> str:
     return ""
 
 
+
+def parse_outage(text: str) -> dict:
+    """Из плашки по адресу: есть ли сейчас отключение и детали (причина, начало, восстановление)."""
+    t = " ".join((text or "").split())
+    if not t:
+        return {}
+    def grab(pattern):
+        m = re.search(pattern, t, re.I)
+        return m.group(1).strip(" .,;–-") if m else ""
+    reason = grab(r"Причина[^:–-]*[:–-]\s*(.+?)(?:Час початку|Орієнтовний|Дата оновлення|$)")
+    start = grab(r"Час початку[^:–-]*[:–-]\s*(.+?)(?:Орієнтовний|Причина|Дата оновлення|$)")
+    until = grab(r"Орієнтовний час відновлення[^:–-]*[:–-]\s*(?:до\s*)?(.+?)(?:Причина|Час початку|Дата оновлення|$)")
+    active = bool(reason or start or until)
+    return {"active": active, "reason": reason[:150], "start": start[:60], "until": until[:60]} if active else {"active": False}
+
+
 def group_days(fact: dict, group: str) -> dict:
     key = f"GPV{group}"
     data = fact.get("data") or {}
@@ -235,20 +257,11 @@ def main():
         return
     group = GROUP
     today_iso = datetime.now(TZ).date().isoformat()
-    if addr.get("today"):
-        # Какая группа сейчас у «Лінія N» по адресу — ищем совпадение среди всех групп
-        groups = sorted({k[3:] for g in (fact.get("data") or {}).values() if isinstance(g, dict) for k in g})
-        matches = [g for g in groups if group_days(fact, g).get(today_iso) == addr["today"]]
-        # Если таблица по адресу ни с одной группой не совпала (ДТЭК как раз обновляет данные) — остаёмся на своей
-        group = GROUP if (GROUP in matches or not matches) else matches[0]
-        print(f"По адресу Лінія {LINE}: совпадает с группами {matches} -> {group}")
-        days = {today_iso: addr["today"]}
-        if group in groups:
-            for d, sl in group_days(fact, group).items():
-                if d > today_iso:
-                    days[d] = sl
-    else:
-        days = group_days(fact, GROUP)
+    # График — всегда по группе: порядок вкладок «Лінія» на сайте меняется, группа постоянная
+    days = group_days(fact, GROUP)
+    addr_info = (addr.get("info") or "").strip()
+    outage = parse_outage(addr_info)
+    print(f"По адресу: {addr_info[:200]!r} -> {outage}")
     print(f"Группа {group}, дни: {list(days)}; обновлено ДТЭК: {fact.get('update')}")
     notice = (fact.get("_notice") or "").replace("Шановні клієнти!", "").strip()
     regime = detect_regime(notice)
@@ -269,6 +282,7 @@ def main():
         "group": group,
         "line": LINE,
         "regime": regime,
+        "outage": outage,
         "notice": notice[:700],
         "update": fact.get("update"),
         "fetched_at": datetime.now(TZ).isoformat(timespec="seconds"),
