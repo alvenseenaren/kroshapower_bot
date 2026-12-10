@@ -93,6 +93,9 @@ function send(chatId, text, replyTo) {
   }
   return r;
 }
+function escapeHtml(t) {
+  return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
 function broadcast(text) {
   const chats = getJson('CHATS', {});
   Object.keys(chats).forEach(function (id) { send(id, text); });
@@ -503,7 +506,7 @@ function handleUpdate(u) {
   if (cmd === '/start' || cmd === '/help') {
     withLock(function () {
       const chats = getJson('CHATS', {});
-      chats[chatId] = true;
+      chats[chatId] = msg.chat.title || (msg.chat.type === 'private' ? 'личка' : true);
       setJson('CHATS', chats);
     });
     send(chatId,
@@ -530,6 +533,29 @@ function handleUpdate(u) {
     } catch (err) {
       send(chatId, '❌ Не получилось: ' + String(err.message).replace(/[<>&]/g, '') + '\n\nПопробуй ещё раз: /bluetti (ссылка одноразовая). Если повторится — перешли это сообщение Claude.');
     }
+  } else if (cmd === '/say' || cmd === '/chats') {
+    // Писать от имени бота может только владелец, в личке. Владелец — кто первым использовал /say или /bluetti.
+    if (msg.chat.type !== 'private') return;
+    let owner = PROPS.getProperty('OWNER');
+    if (!owner) { PROPS.setProperty('OWNER', chatId); owner = chatId; }
+    if (owner !== chatId) { send(chatId, 'Эта команда только для хозяина бота.'); return; }
+    const chats = getJson('CHATS', {});
+    const groups = Object.keys(chats).filter(function (id) { return Number(id) < 0; });
+    if (cmd === '/chats' || text.trim() === '/say') {
+      send(chatId, groups.length
+        ? 'Чаты бота:\n' + groups.map(function (id, i) { return (i + 1) + '. ' + (typeof chats[id] === 'string' ? escapeHtml(chats[id]) : 'чат ' + id); }).join('\n') +
+          '\n\n/say текст — написать во все\n/say 2 текст — только в чат №2'
+        : 'Бот пока не подключён ни к одному групповому чату (там нужно написать /start).');
+      return;
+    }
+    let rest = text.replace(/^\/say(@\S+)?\s*/i, '');
+    let targets = groups;
+    const m = rest.match(/^(\d{1,2})\s+([\s\S]+)$/);
+    if (m && groups[Number(m[1]) - 1]) { targets = [groups[Number(m[1]) - 1]]; rest = m[2]; }
+    if (!rest.trim()) { send(chatId, 'Напиши так: /say текст'); return; }
+    let okCount = 0;
+    targets.forEach(function (id) { if (send(id, escapeHtml(rest)).ok) okCount++; });
+    send(chatId, '✅ Отправлено в ' + okCount + ' из ' + targets.length + ' чат(ов).');
   } else if (cmd === '/stop') {
     withLock(function () {
       const chats = getJson('CHATS', {});
