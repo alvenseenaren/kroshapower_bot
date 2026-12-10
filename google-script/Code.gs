@@ -25,6 +25,27 @@ const TZ = 'Europe/Kiev';
 const PROPS = PropertiesService.getScriptProperties();
 const WEEKDAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 const LIGHT_RE = /(есть|є|нет|нема|немає|дали|дадут|дадуть|включили|выключили)[^\n]{0,15}(свет|света|світло|світла)(?![а-яіїєґ])|(свет|света|світло|світла)(?![а-яіїєґ])[^\n]{0,15}(есть|є|нет|нема|немає|дали|дадут|дадуть|включили|выключили)|^\s*(свет|світло)\s*\?/i;
+// «Свет когда?», «когда дадут», «во сколько выключат»
+const WHEN_RE = /(когда|коли|во сколько|о котрій|о которой)[^\n]{0,20}(свет|світло|света|світла|дадут|дадуть|включат|увімкнуть|выключат|вимкнуть|отключат|відключать)|(свет|світло)(?![а-яіїєґ])[^\n]{0,12}(когда|коли)/i;
+// Утверждение «света нет» (без вопросительного знака)
+const NO_LIGHT_RE = /(нет|нема|немає|пропал|пропало|вырубили|выключили|отключили|вимкнули|зник|зникло)[^\n]{0,12}(свет|света|світл)|(свет|света|світл)[а-яіїєґ]*[^\n]{0,12}(нет|нема|немає|пропал|вырубили|выключили|отключили|вимкнули|зник)/i;
+
+const MISMATCH_PHRASES = [
+  'Я смотрю в график, а не в окно 🙈',
+  'Без датчика я вижу только бумажку ДТЭК, а бумажка уверяет, что свет есть 📄',
+  'Видимо, у ДТЭК свои планы на ваш вечер 🫠',
+  'График говорит одно, жизнь — другое. Классика ⚡',
+];
+const OFFTOPIC_PHRASES = [
+  'Я бот про свет ⚡ С остальным — к людям.',
+  'Могу ответить только на «есть свет?» и «когда свет?». Остальное выше моей зарплаты 🙃',
+  'Я всего лишь кот в каске, разбираюсь только в розетках 🐱⛑',
+  'Это не ко мне, я знаю только график 📋',
+  'Без комментариев. Спросите лучше «когда свет?» 😌',
+  'У меня всего две кнопки: /graph и /svet. Ни одна не про это 🤷',
+];
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
 
 // ---------------------------------------------------------------- вход
 function doPost(e) {
@@ -489,6 +510,45 @@ function bluettiLine() {
   return '🔋 Bluetti: ' + (l.soc !== null ? l.soc + '%' : '?') + ', с сети ' + l.grid + ' Вт, нагрузка ' + l.load + ' Вт';
 }
 
+
+// Ответ на «когда свет?»: только время по графику и баннеры
+function whenReport() {
+  const lines = [];
+  const banner = [regimeBanner(), outageBanner()].filter(Boolean).join('\n');
+  if (banner) lines.push(banner);
+  const sch = scheduleNow();
+  if (sch.state === null) lines.push('График пока не загружен, попробуй через пару минут.');
+  else if (sch.noSchedule) lines.push('💡 На сегодня отключений по графику нет.');
+  else lines.push(countdownBlock() || '💡 Отключений по графику больше нет.');
+  const days = freshDays(getJson('SCHEDULE', null));
+  if (getJson('SCHEDULE', null) && !days[tomorrowIso()]) lines.push('📅 На завтра график ждём, как только появится — я сообщу');
+  return lines.join('\n');
+}
+
+// Кто-то пишет «света нет»: сверяем с графиком
+function noLightReply() {
+  const sch = scheduleNow();
+  const banner = [regimeBanner(), outageBanner()].filter(Boolean).join('\n');
+  if (sch.state === '0') return (banner ? banner + '\n' : '') + '🌑 Да, по графику сейчас отключение.\n' + countdownBlock();
+  if (banner) return banner;
+  return '🤔 По графику свет сейчас должен быть. Если его нет — похоже на аварию или внеплановое отключение. ' +
+    'Проверьте свой адрес на сайте ДТЭК (данные там обновляются примерно за 15 минут).\n\n<i>' + pick(MISMATCH_PHRASES) + '</i>';
+}
+
+function botId() { return CONFIG.BOT_TOKEN.split(':')[0]; }
+function botUsername() {
+  let u = PROPS.getProperty('BOT_USERNAME');
+  if (!u) { const r = tg('getMe', {}); u = r.ok ? r.result.username : ''; if (u) PROPS.setProperty('BOT_USERNAME', u); }
+  return u;
+}
+// К боту обратились: ответили на его сообщение или упомянули @бота
+function addressedToBot(msg, text) {
+  const r = msg.reply_to_message;
+  if (r && r.from && String(r.from.id) === botId()) return true;
+  const u = botUsername();
+  return !!u && text.toLowerCase().indexOf('@' + u.toLowerCase()) >= 0;
+}
+
 // ---------------------------------------------------------------- события
 function handleUpdate(u) {
   // Telegram иногда присылает одно и то же повторно — отвечаем один раз
@@ -566,10 +626,16 @@ function handleUpdate(u) {
   } else if (cmd === '/graph' || cmd === '/schedule') {
     // Данные станции — только тебе в личке, в чате друзей их нет
     send(chatId, renderSchedule(msg.chat.type === 'private' && chatId === PROPS.getProperty('OWNER')));
+  } else if (!cmd && NO_LIGHT_RE.test(text) && text.indexOf('?') < 0 && !getJson('POWER', null)) {
+    send(chatId, noLightReply(), msg.message_id);
+  } else if (!cmd && WHEN_RE.test(text)) {
+    send(chatId, whenReport(), msg.message_id);
   } else if (cmd === '/svet' || cmd === '/light' || (!cmd && LIGHT_RE.test(text))) {
     const mine = msg.chat.type === 'private' && chatId === PROPS.getProperty('OWNER');
     const bl = mine ? bluettiLine() : '';
     send(chatId, lightReport(false) + (bl ? '\n' + bl : ''), cmd ? null : msg.message_id);
+  } else if (!cmd && msg.chat.type !== 'private' && addressedToBot(msg, text)) {
+    send(chatId, pick(OFFTOPIC_PHRASES), msg.message_id);
   }
 }
 
