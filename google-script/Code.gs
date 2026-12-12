@@ -18,6 +18,7 @@ const CONFIG = {
   REMIND_MINUTES: 10,                    // напоминание за N минут до отключения (0 — выключить)
   SAD_MESSAGES: false,                   // true — в начале отключения «Свет выключили» с грустной фразой
   CHECK_MINUTES: 10,                     // как часто проверять сайт ДТЭК: 5, 10, 15 или 30
+  QUOTES: true,                          // true — к графику добавлять случайную «мудрость дня»
 };
 // ===============================================================
 
@@ -48,6 +49,20 @@ const OFFTOPIC_PHRASES = [
   'Отстань, я график караулю 📋',
   'Моя зона ответственности — розетки. Твой вопрос в неё не влезает 🔌',
 ];
+// «Мудрость дня» — добавляется к графику (/graph и рассылка изменений)
+const WISDOM_QUOTES = [
+  'Сегодня не каждый может посмотреть в завтрашний график. Вернее, посмотреть могут не только лишь все, мало кто может это сделать, потому что он ещё не вышел.',
+  'Свет будет. Но не всегда. А когда не будет — будет не свет.',
+  'Я хочу, чтобы мы двигались в будущее, где группа 3.1 думает о будущем, но в будущем, где есть свет.',
+  'Отключения у нас будут по графику. А когда графика нет — будет график без графика.',
+  'Темно бывает тогда, когда не светло. Это не я сказал, это ДТЭК сказал, а я повторил.',
+  'Не все могут включить чайник. Вернее, включить могут все, но вскипит не только лишь у всех.',
+  'Я скажу один раз, а потом повторю два раза: свет дадут тогда, когда его дадут.',
+  'Зимой будут отключения, потому что зима. А летом будут отключения, потому что лето.',
+];
+function wisdom() {
+  return CONFIG.QUOTES ? '\n\n💬 <i>Мудрость дня:</i>\n«' + escapeHtml(pick(WISDOM_QUOTES)) + '»' : '';
+}
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
 
@@ -629,7 +644,7 @@ function handleUpdate(u) {
     send(chatId, 'Больше не присылаю сюда уведомления. Вернуть — /start');
   } else if (cmd === '/graph' || cmd === '/schedule') {
     // Данные станции — только тебе в личке, в чате друзей их нет
-    send(chatId, renderSchedule(msg.chat.type === 'private' && chatId === PROPS.getProperty('OWNER')));
+    send(chatId, renderSchedule(msg.chat.type === 'private' && chatId === PROPS.getProperty('OWNER')) + wisdom());
   } else if (!cmd && NO_LIGHT_RE.test(text) && text.indexOf('?') < 0 && !getJson('POWER', null)) {
     send(chatId, noLightReply(), msg.message_id);
   } else if (!cmd && WHEN_RE.test(text)) {
@@ -680,7 +695,7 @@ function handleSchedule(body) {
   if (changes.length) {
     broadcast(changes.map(function (c) {
       return c[0] + '\n' + renderDay(c[1], c[2]);
-    }).join('\n\n'));
+    }).join('\n\n') + wisdom());
   }
 }
 
