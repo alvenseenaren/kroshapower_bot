@@ -448,7 +448,14 @@ function collectFields(node, out) {
   const valKey = keys.filter(function (k) { return /value/i.test(k) && k !== nameKey; })[0];
   if (nameKey && valKey !== undefined && !(node[nameKey] in out)) out[node[nameKey]] = node[valKey];
   keys.forEach(function (k) {
-    if (typeof node[k] ==function bluettiFetchStates(verbose) {
+    if (typeof node[k] === 'object') collectFields(node[k], out);
+    else if (/^(online|isOnline|onlineStatus)$/i.test(k) && !('online' in out)) out.online = node[k];
+    else if (/^(GridAllTotalPower|ACLoadAllTotalPower|DCLoadAllTotalPower|PVAllTotalPower|SOC)$/.test(k) && !(k in out)) out[k] = node[k];
+  });
+  return out;
+}
+
+function bluettiFetchStates(verbose) {
   let t = bluettiToken();
   if (!t) return null;
   const gws = t.gateway ? [t.gateway] : BLUETTI.GATEWAYS;
@@ -476,17 +483,6 @@ function collectFields(node, out) {
     try { t = tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh }); } catch (e) { errs.push('refresh: ' + e.message.slice(0, 120)); break; }
   }
   throw new Error('Не удалось получить данные станции. ' + errs.join('; '));
-}
-
-) { t.gateway = gws[i]; setJson('BLUETTI', t); }
-          if (verbose) console.log(JSON.stringify(res.json).slice(0, 2000));
-          return f;
-        }
-      }
-      lastErr = gws[i] + ': ' + res.code + ' ' + res.text;
-    }
-  }
-  throw new Error('Не удалось получить данные станции. ' + lastErr);
 }
 
 function num(v) { const n = Number(v); return isNaN(n) ? null : n; }
