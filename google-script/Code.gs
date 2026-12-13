@@ -488,9 +488,7 @@ function bluettiStates(t, gw, auth) {
       return res;
     }
   }
-  // Запасной путь: список устройств тоже содержит stateList
-  const dv = bluettiGet(t, gw, '/api/bluiotdata/ha/v2/devices', auth);
-  if (statesOk(dv.json)) { dv.fromList = true; return dv; }
+  // Список устройств (v2/devices) отдаёт устаревшие нули — его не используем
   return res;
 }
 
@@ -564,7 +562,7 @@ function pollBluetti() {
   else if (grid >= BLUETTI.GRID_W) guess = true;
   else if (ac + dc >= BLUETTI.LOAD_W) guess = false;
 
-  if (!offline) checkSocAlerts(num(f.SOC), grid);
+  if (!offline && num(f.SOC) > 0) checkSocAlerts(num(f.SOC), grid);
   const st = getJson('BLUETTI_STATE_LIVE', { pending: null, count: 0 });
   st.last = { grid: grid, load: ac + dc, soc: num(f.SOC), at: new Date().toISOString(), offline: !!offline };
   if (guess === null) { st.pending = null; st.count = 0; setJson('BLUETTI_STATE_LIVE', st); return; }
