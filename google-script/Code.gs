@@ -395,7 +395,7 @@ function tokenRequest(params) {
 }
 
 function bluettiFinishLogin(pastedUrl) {
-  const m = String(pastedUrl).match(/[?&#]code=([^&#\s]+)/);
+  const m = fullyDecode(String(pastedUrl)).match(/[?&#]code=([^&#\s]+)/);
   if (!m) throw new Error('В ссылке нет code=. Скопируй адрес целиком после входа.');
   tokenRequest({ grant_type: 'authorization_code', code: fullyDecode(m[1]), redirect_uri: BLUETTI.REDIRECT });
   const st = bluettiFetchStates(true);
@@ -594,7 +594,7 @@ function handleUpdate(u) {
       '/graph — график на сегодня и завтра\n' +
       '/stop — не присылать сюда уведомления\n\n' +
       'Уведомления в этот чат включены.');
-  } else if (cmd === '/bluetti' || (!cmd && msg.chat.type === 'private' && /[?&]code=/.test(text))) {
+  } else if (cmd === '/bluetti' || (!cmd && msg.chat.type === 'private' && /[?&]code=/.test(fullyDecode(text)))) {
     if (msg.chat.type !== 'private') { send(chatId, 'Подключать Bluetti можно только в личке с ботом.'); return; }
     const owner = PROPS.getProperty('OWNER');
     if (owner && owner !== chatId) { send(chatId, 'Bluetti уже подключил другой пользователь.'); return; }
