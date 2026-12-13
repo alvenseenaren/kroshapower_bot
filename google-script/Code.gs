@@ -486,7 +486,8 @@ function bluettiFetchStates(verbose) {
         if (mc === 805 || mc === 800) expired = true;
         if (res.code === 200 && res.json && (mc === 0 || mc === '0' || mc === undefined) && res.json.data) {
           const f = collectFields(res.json.data, {});
-          if ('GridAllTotalPower' in f || 'SOC' in f) {
+          // Станция вне сети отдаёт только online:0 — это тоже рабочий ответ
+          if ('GridAllTotalPower' in f || 'SOC' in f || 'online' in f) {
             if (t.gateway !== gws[i] || t.auth !== auths[k]) { t.gateway = gws[i]; t.auth = auths[k]; setJson('BLUETTI', t); }
             if (verbose) console.log(JSON.stringify(res.json).slice(0, 2000));
             return f;
@@ -564,7 +565,7 @@ function bluettiLine() {
   if (!live || !live.last) return '';
   const l = live.last;
   const age = Math.round((Date.now() - new Date(l.at).getTime()) / 60000);
-  if (l.offline) return '🔋 Bluetti: нет связи с облаком (' + (age < 1 ? 'только что' : age + ' мин назад') + ')';
+  if (l.offline) return '🔋 Bluetti: станция не в сети — нет Wi-Fi или облака (' + (age < 1 ? 'только что' : age + ' мин назад') + ')';
   return '🔋 Bluetti: ' + (l.soc !== null ? l.soc + '%' : '?') + ', с сети ' + l.grid + ' Вт, нагрузка ' + l.load + ' Вт';
 }
 
