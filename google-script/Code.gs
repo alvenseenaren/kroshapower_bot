@@ -344,7 +344,7 @@ const BLUETTI = {
   CLIENT_ID: 'HomeAssistant',
   CLIENT_SECRET: 'SG9tZUFzc2lzdGFudA==',
   REDIRECT: 'https://my.home-assistant.io/redirect/oauth',
-  GATEWAYS: ['https://gwde.bluettipower.com', 'https://gw.bluettipower.com', 'https://gwus.bluettipower.com'],
+  GATEWAYS: ['https://gw.bluettipower.com', 'https://gwde.bluettipower.com', 'https://gwus.bluettipower.com'],
   GRID_W: 20,   // с сети идёт больше 20 Вт — свет есть
   LOAD_W: 20,   // нагрузка больше 20 Вт, а с сети 0 — свет пропал
   DEBOUNCE: 2,  // столько опросов подряд, чтобы поверить в смену
@@ -387,6 +387,7 @@ function tokenRequest(params) {
         refresh: tok.refresh_token || (getJson('BLUETTI', {}) || {}).refresh,
         expires_at: Date.now() + (Number(tok.expires_in) || 3600) * 1000,
         gateway: (getJson('BLUETTI', {}) || {}).gateway || null,
+        host: tok.host || (getJson('BLUETTI', {}) || {}).host || null,
       };
       setJson('BLUETTI', t);
       return t;
@@ -422,11 +423,9 @@ function bluettiToken() {
   return t;
 }
 
-// Разные шлюзы Bluetti ждут токен в разном виде — пробуем, удачный запоминаем
+// Заголовки как в официальной интеграции BLUETTI для Home Assistant
 const BLUETTI_AUTH = [
-  function (a) { return { Authorization: 'Bearer ' + a }; },
-  function (a) { return { Authorization: a }; },
-  function (a) { return { Authorization: 'Bearer ' + a, token: a }; },
+  function (a) { return { Authorization: a, 'x-os': 'open', 'x-app-key': '19974C15BCCBC91B21A8BA71BF5', 'x-app-ver': '1.0.6' }; },
 ];
 
 function bluettiGet(t, gateway, path, authIdx) {
@@ -458,7 +457,8 @@ function collectFields(node, out) {
 function bluettiFetchStates(verbose) {
   let t = bluettiToken();
   if (!t) return null;
-  const gws = t.gateway ? [t.gateway] : BLUETTI.GATEWAYS;
+  const gws = t.gateway ? [t.gateway] : (t.host ? [t.host] : []).concat(BLUETTI.GATEWAYS)
+    .filter(function (x, i, arr) { return arr.indexOf(x) === i; });
   const auths = (t.auth !== undefined && t.auth !== null) ? [t.auth] : BLUETTI_AUTH.map(function (_, k) { return k; });
   const errs = [];
   for (let pass = 0; pass < 2; pass++) {
@@ -476,7 +476,7 @@ function bluettiFetchStates(verbose) {
             return f;
           }
         }
-        errs.push(gws[i].replace('https://', '') + '#' + auths[k] + ': ' + (mc !== undefined && mc !== null ? mc : res.code));
+        errs.push(gws[i].replace('https://', '') + '#' + auths[k] + ': ' + (mc !== undefined && mc !== null ? mc : res.code) + (mc === 805 || mc === 803 ? '' : ' ' + res.text.slice(0, 150)));
       }
     }
     if (!(expired && pass === 0 && t.refresh)) break;
