@@ -440,7 +440,7 @@ function bluettiGet(t, gateway, path, authIdx) {
   });
   let j = null;
   try { j = JSON.parse(r.getContentText()); } catch (e) {}
-  return { code: r.getResponseCode(), json: j, text: r.getContentText().slice(0, 300) };
+  return { code: r.getResponseCode(), json: j, text: r.getContentText().slice(0, 1500) };
 }
 
 // Ищем в ответе пары «имя поля — значение», как бы они ни назывались (fnCode/fnValue и т.п.)
@@ -649,7 +649,12 @@ function handleUpdate(u) {
       '/stop — не присылать сюда уведомления\n\n' +
       'Уведомления в этот чат включены.');
   } else if (cmd === '/bluettiraw' && msg.chat.type === 'private' && PROPS.getProperty('OWNER') === chatId) {
-    send(chatId, 'Привязка: ' + escapeHtml(PROPS.getProperty('BLUETTI_BIND') || '—') + '\n\nОтвет станции: ' + escapeHtml(PROPS.getProperty('BLUETTI_RAW') || '—'));
+    let devs = '—';
+    try {
+      const t = bluettiToken();
+      if (t && t.gateway) devs = bluettiGet(t, t.gateway, '/api/bluiotdata/ha/v2/devices', t.auth || 0).text;
+    } catch (e) { devs = 'ошибка: ' + e.message; }
+    send(chatId, 'Устройства: ' + escapeHtml(devs.slice(0, 1200)) + '\n\nПривязка: ' + escapeHtml(PROPS.getProperty('BLUETTI_BIND') || '—') + '\n\nОтвет станции: ' + escapeHtml(PROPS.getProperty('BLUETTI_RAW') || '—'));
   } else if (cmd === '/bluetti' || (!cmd && msg.chat.type === 'private' && /[?&]code=/.test(fullyDecode(text)))) {
     if (msg.chat.type !== 'private') { send(chatId, 'Подключать Bluetti можно только в личке с ботом.'); return; }
     const owner = PROPS.getProperty('OWNER');
