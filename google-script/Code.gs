@@ -388,6 +388,7 @@ function tokenRequest(params) {
         expires_at: Date.now() + (Number(tok.expires_in) || 3600) * 1000,
         gateway: (getJson('BLUETTI', {}) || {}).gateway || null,
         host: tok.host || (getJson('BLUETTI', {}) || {}).host || null,
+        sn: (getJson('BLUETTI', {}) || {}).sn || null,
       };
       setJson('BLUETTI', t);
       return t;
@@ -465,7 +466,22 @@ function bluettiFetchStates(verbose) {
     let expired = false;
     for (let i = 0; i < gws.length; i++) {
       for (let k = 0; k < auths.length; k++) {
-        const res = bluettiGet(t, gws[i], '/api/bluiotdata/ha/v1/deviceStates', auths[k]);
+        // Сначала узнаём серийник станции, потом спрашиваем её состояние
+        if (!t.sn) {
+          const dv = bluettiGet(t, gws[i], '/api/bluiotdata/ha/v2/devices', auths[k]);
+          const list = dv.json && Array.isArray(dv.json.data) ? dv.json.data : [];
+          if (list.length) {
+            t.sn = list.map(function (d) { return d.sn; }).filter(Boolean).join(',');
+            setJson('BLUETTI', t);
+          } else {
+            const mc0 = dv.json && dv.json.msgCode;
+            if (mc0 === 805 || mc0 === 800) expired = true;
+            errs.push(gws[i].replace('https://', '') + ' devices: ' + (mc0 !== undefined && mc0 !== null ? mc0 : dv.code) +
+              (mc0 === 805 || mc0 === 803 ? '' : ' ' + dv.text.slice(0, 150)));
+            continue;
+          }
+        }
+        const res = bluettiGet(t, gws[i], '/api/bluiotdata/ha/v1/deviceStates?sns=' + encodeURIComponent(t.sn), auths[k]);
         const mc = res.json && res.json.msgCode;
         if (mc === 805 || mc === 800) expired = true;
         if (res.code === 200 && res.json && (mc === 0 || mc === '0' || mc === undefined) && res.json.data) {
