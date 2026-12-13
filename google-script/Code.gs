@@ -389,6 +389,7 @@ function tokenRequest(params) {
         gateway: (getJson('BLUETTI', {}) || {}).gateway || null,
         host: tok.host || (getJson('BLUETTI', {}) || {}).host || null,
         sn: (getJson('BLUETTI', {}) || {}).sn || null,
+        snq: (getJson('BLUETTI', {}) || {}).snq || null,
       };
       setJson('BLUETTI', t);
       return t;
@@ -402,7 +403,7 @@ function bluettiFinishLogin(pastedUrl) {
   if (!m) throw new Error('В ссылке нет code=. Скопируй адрес целиком после входа.');
   // Новый вход — заново находим сервер, серийник и привязываем станцию
   const old = getJson('BLUETTI', {}) || {};
-  delete old.sn; delete old.gateway; delete old.auth;
+  delete old.sn; delete old.snq; delete old.gateway; delete old.auth;
   setJson('BLUETTI', old);
   // Код может приходить с разной глубиной кодирования — пробуем варианты
   const c = fullyDecode(m[1]);
@@ -459,6 +460,37 @@ function collectFields(node, out) {
   return out;
 }
 
+// Облако отдаёт серийник вида «Elite 200 V2…», а deviceStates иногда его не узнаёт.
+// Пробуем варианты записи, удачный запоминаем; если ни один — берём данные из списка устройств.
+function bluettiSnVariants(sn) {
+  const v = [sn];
+  const digits = (sn.match(/\d{10,}$/) || [])[0];
+  if (digits) { v.push(digits); v.push(digits.slice(1)); }
+  const last = sn.split(' ').pop(); if (last) v.push(last);
+  return v.filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+}
+
+function statesOk(j) {
+  const d = j && Array.isArray(j.data) ? j.data[0] : null;
+  return !!(d && Array.isArray(d.stateList) && d.stateList.length);
+}
+
+function bluettiStates(t, gw, auth) {
+  const tried = t.snq ? [t.snq] : bluettiSnVariants(t.sn);
+  let res = null;
+  for (let i = 0; i < tried.length; i++) {
+    res = bluettiGet(t, gw, '/api/bluiotdata/ha/v1/deviceStates?sns=' + encodeURIComponent(tried[i]), auth);
+    if (statesOk(res.json)) {
+      if (t.snq !== tried[i]) { t.snq = tried[i]; setJson('BLUETTI', t); }
+      return res;
+    }
+  }
+  // Запасной путь: список устройств тоже содержит stateList
+  const dv = bluettiGet(t, gw, '/api/bluiotdata/ha/v2/devices', auth);
+  if (statesOk(dv.json)) { dv.fromList = true; return dv; }
+  return res;
+}
+
 function bluettiFetchStates(verbose) {
   let t = bluettiToken();
   if (!t) return null;
@@ -493,7 +525,7 @@ function bluettiFetchStates(verbose) {
             continue;
           }
         }
-        const res = bluettiGet(t, gws[i], '/api/bluiotdata/ha/v1/deviceStates?sns=' + encodeURIComponent(t.sn), auths[k]);
+        const res = bluettiStates(t, gws[i], auths[k]);
         const mc = res.json && res.json.msgCode;
         if (mc === 805 || mc === 800) expired = true;
         if (res.code === 200 && res.json && (mc === 0 || mc === '0' || mc === undefined) && res.json.data) {
