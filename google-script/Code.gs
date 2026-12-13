@@ -472,6 +472,13 @@ function bluettiFetchStates(verbose) {
           const list = dv.json && Array.isArray(dv.json.data) ? dv.json.data : [];
           if (list.length) {
             t.sn = list.map(function (d) { return d.sn; }).filter(Boolean).join(',');
+            // Как официальная интеграция: привязываем станцию к «Home Assistant», иначе облако не отдаёт данные
+            const bind = UrlFetchApp.fetch(gws[i] + '/api/bluiotdata/ha/v1/bindDevices', {
+              method: 'post', contentType: 'application/json',
+              payload: JSON.stringify({ bindSnList: t.sn.split(',') }),
+              headers: BLUETTI_AUTH[auths[k]](t.access), muteHttpExceptions: true,
+            });
+            console.log('Bluetti bind: ' + bind.getResponseCode() + ' ' + bind.getContentText().slice(0, 200));
             setJson('BLUETTI', t);
           } else {
             const mc0 = dv.json && dv.json.msgCode;
