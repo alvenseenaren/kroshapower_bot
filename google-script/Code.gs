@@ -422,9 +422,16 @@ function bluettiToken() {
   return t;
 }
 
-function bluettiGet(t, gateway, path) {
+// Разные шлюзы Bluetti ждут токен в разном виде — пробуем, удачный запоминаем
+const BLUETTI_AUTH = [
+  function (a) { return { Authorization: 'Bearer ' + a }; },
+  function (a) { return { Authorization: a }; },
+  function (a) { return { Authorization: 'Bearer ' + a, token: a }; },
+];
+
+function bluettiGet(t, gateway, path, authIdx) {
   const r = UrlFetchApp.fetch(gateway + path, {
-    headers: { Authorization: t.access },
+    headers: BLUETTI_AUTH[authIdx || 0](t.access),
     muteHttpExceptions: true,
   });
   let j = null;
@@ -441,27 +448,37 @@ function collectFields(node, out) {
   const valKey = keys.filter(function (k) { return /value/i.test(k) && k !== nameKey; })[0];
   if (nameKey && valKey !== undefined && !(node[nameKey] in out)) out[node[nameKey]] = node[valKey];
   keys.forEach(function (k) {
-    if (typeof node[k] === 'object') collectFields(node[k], out);
-    else if (/^(online|isOnline|onlineStatus)$/i.test(k) && !('online' in out)) out.online = node[k];
-    else if (/^(GridAllTotalPower|ACLoadAllTotalPower|DCLoadAllTotalPower|PVAllTotalPower|SOC)$/.test(k) && !(k in out)) out[k] = node[k];
-  });
-  return out;
-}
-
-function bluettiFetchStates(verbose) {
+    if (typeof node[k] ==function bluettiFetchStates(verbose) {
   let t = bluettiToken();
   if (!t) return null;
   const gws = t.gateway ? [t.gateway] : BLUETTI.GATEWAYS;
-  let lastErr = '';
+  const auths = (t.auth !== undefined && t.auth !== null) ? [t.auth] : BLUETTI_AUTH.map(function (_, k) { return k; });
+  const errs = [];
   for (let pass = 0; pass < 2; pass++) {
+    let expired = false;
     for (let i = 0; i < gws.length; i++) {
-      const res = bluettiGet(t, gws[i], '/api/bluiotdata/ha/v1/deviceStates');
-      const mc = res.json && res.json.msgCode;
-      if ((mc === 805 || mc === 800) && pass === 0 && t.refresh) { t = tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh }); break; }
-      if (res.code === 200 && res.json && (mc === 0 || mc === '0' || mc === undefined) && res.json.data) {
-        const f = collectFields(res.json.data, {});
-        if ('GridAllTotalPower' in f || 'SOC' in f) {
-          if (!t.gateway) { t.gateway = gws[i]; setJson('BLUETTI', t); }
+      for (let k = 0; k < auths.length; k++) {
+        const res = bluettiGet(t, gws[i], '/api/bluiotdata/ha/v1/deviceStates', auths[k]);
+        const mc = res.json && res.json.msgCode;
+        if (mc === 805 || mc === 800) expired = true;
+        if (res.code === 200 && res.json && (mc === 0 || mc === '0' || mc === undefined) && res.json.data) {
+          const f = collectFields(res.json.data, {});
+          if ('GridAllTotalPower' in f || 'SOC' in f) {
+            if (t.gateway !== gws[i] || t.auth !== auths[k]) { t.gateway = gws[i]; t.auth = auths[k]; setJson('BLUETTI', t); }
+            if (verbose) console.log(JSON.stringify(res.json).slice(0, 2000));
+            return f;
+          }
+        }
+        errs.push(gws[i].replace('https://', '') + '#' + auths[k] + ': ' + (mc !== undefined && mc !== null ? mc : res.code));
+      }
+    }
+    if (!(expired && pass === 0 && t.refresh)) break;
+    try { t = tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh }); } catch (e) { errs.push('refresh: ' + e.message.slice(0, 120)); break; }
+  }
+  throw new Error('Не удалось получить данные станции. ' + errs.join('; '));
+}
+
+) { t.gateway = gws[i]; setJson('BLUETTI', t); }
           if (verbose) console.log(JSON.stringify(res.json).slice(0, 2000));
           return f;
         }
