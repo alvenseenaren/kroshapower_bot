@@ -376,7 +376,8 @@ function tokenRequest(params) {
   let last = '';
   for (let i = 0; i < tries.length; i++) {
     const r = UrlFetchApp.fetch(url, { method: 'post', payload: tries[i].payload, headers: tries[i].headers || {}, muteHttpExceptions: true });
-    last = r.getResponseCode() + ' ' + r.getContentText().slice(0, 300);
+    last = r.getResponseCode() + ' ' + r.getContentText().slice(0, 200);
+    Logger.log('Bluetti token try ' + i + ': ' + last);
     let j = null;
     try { j = JSON.parse(r.getContentText()); } catch (e) {}
     const tok = j && (j.access_token ? j : (j.data && j.data.access_token ? j.data : null));
@@ -397,7 +398,16 @@ function tokenRequest(params) {
 function bluettiFinishLogin(pastedUrl) {
   const m = fullyDecode(String(pastedUrl)).match(/[?&#]code=([^&#\s]+)/);
   if (!m) throw new Error('В ссылке нет code=. Скопируй адрес целиком после входа.');
-  tokenRequest({ grant_type: 'authorization_code', code: fullyDecode(m[1]), redirect_uri: BLUETTI.REDIRECT });
+  // Код может приходить с разной глубиной кодирования — пробуем варианты
+  const c = fullyDecode(m[1]);
+  const codes = [c, encodeURIComponent(c), encodeURIComponent(encodeURIComponent(c))]
+    .filter(function (x, i, arr) { return arr.indexOf(x) === i; });
+  let err = null;
+  for (let i = 0; i < codes.length; i++) {
+    try { tokenRequest({ grant_type: 'authorization_code', code: codes[i], redirect_uri: BLUETTI.REDIRECT }); err = null; break; }
+    catch (e) { err = e; }
+  }
+  if (err) throw err;
   const st = bluettiFetchStates(true);
   ensureBluettiTrigger();
   return st;
