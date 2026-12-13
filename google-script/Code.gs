@@ -400,6 +400,10 @@ function tokenRequest(params) {
 function bluettiFinishLogin(pastedUrl) {
   const m = fullyDecode(String(pastedUrl)).match(/[?&#]code=([^&#\s]+)/);
   if (!m) throw new Error('В ссылке нет code=. Скопируй адрес целиком после входа.');
+  // Новый вход — заново находим сервер, серийник и привязываем станцию
+  const old = getJson('BLUETTI', {}) || {};
+  delete old.sn; delete old.gateway; delete old.auth;
+  setJson('BLUETTI', old);
   // Код может приходить с разной глубиной кодирования — пробуем варианты
   const c = fullyDecode(m[1]);
   const codes = [c, encodeURIComponent(c), encodeURIComponent(encodeURIComponent(c))]
