@@ -275,6 +275,10 @@ def main():
             print(f"  день {ts}: группы {names}")
     for d, sl in days.items():
         print(f"  {d}: {sl}")
+    if os.environ.get("DEBUG_ALL"):
+        for g in sorted({k[3:] for gg in (fact.get("data") or {}).values() if isinstance(gg, dict) for k in gg}):
+            for d, sl in group_days(fact, g).items():
+                print(f"  все группы {g} {d}: {sl}")
 
     send({
         "type": "schedule",
