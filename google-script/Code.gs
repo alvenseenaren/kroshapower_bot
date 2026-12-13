@@ -607,6 +607,16 @@ function ensureBluettiTrigger() {
   if (!exists) ScriptApp.newTrigger('pollBluetti').timeBased().everyMinutes(1).create();
 }
 
+// Запусти один раз вручную, чтобы выключить Bluetti: убирает опрос и строку в /graph.
+// Включить обратно — снова /bluetti в личке с ботом.
+function disableBluetti() {
+  ScriptApp.getProjectTriggers().forEach(function (tr) {
+    if (tr.getHandlerFunction() === 'pollBluetti') ScriptApp.deleteTrigger(tr);
+  });
+  ['BLUETTI', 'BLUETTI_STATE_LIVE', 'SOC_SENT', 'BLUETTI_RAW', 'BLUETTI_BIND'].forEach(function (k) { PROPS.deleteProperty(k); });
+  console.log('Bluetti выключен');
+}
+
 function bluettiLine() {
   const live = getJson('BLUETTI_STATE_LIVE', null);
   if (!live || !live.last) return '';
