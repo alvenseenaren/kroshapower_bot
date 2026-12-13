@@ -479,6 +479,7 @@ function bluettiFetchStates(verbose) {
               headers: BLUETTI_AUTH[auths[k]](t.access), muteHttpExceptions: true,
             });
             console.log('Bluetti bind: ' + bind.getResponseCode() + ' ' + bind.getContentText().slice(0, 200));
+            PROPS.setProperty('BLUETTI_BIND', bind.getResponseCode() + ' ' + bind.getContentText().slice(0, 400));
             setJson('BLUETTI', t);
           } else {
             const mc0 = dv.json && dv.json.msgCode;
@@ -497,6 +498,7 @@ function bluettiFetchStates(verbose) {
           if ('GridAllTotalPower' in f || 'SOC' in f || 'online' in f) {
             if (t.gateway !== gws[i] || t.auth !== auths[k]) { t.gateway = gws[i]; t.auth = auths[k]; setJson('BLUETTI', t); }
             if (verbose) console.log(JSON.stringify(res.json).slice(0, 2000));
+            PROPS.setProperty('BLUETTI_RAW', JSON.stringify(res.json).slice(0, 1500));
             return f;
           }
         }
@@ -535,7 +537,8 @@ function pollBluetti() {
     if (!st.offlineNotified) {
       st.offlineNotified = true;
       setJson('BLUETTI_STATE_LIVE', st);
-      broadcast('📡 Станция Bluetti не на связи с облаком. Возможно, пропал свет вместе с интернетом, или просто сбой связи.\n\n' + lightReport(false));
+      const owner = PROPS.getProperty('OWNER');
+      if (owner) send(owner, '📡 Станция Bluetti не на связи с облаком. Возможно, пропал свет вместе с интернетом, или просто сбой связи.');
     }
     return;
   }
@@ -641,6 +644,8 @@ function handleUpdate(u) {
       '/graph — график на сегодня и завтра\n' +
       '/stop — не присылать сюда уведомления\n\n' +
       'Уведомления в этот чат включены.');
+  } else if (cmd === '/bluettiraw' && msg.chat.type === 'private' && PROPS.getProperty('OWNER') === chatId) {
+    send(chatId, 'Привязка: ' + escapeHtml(PROPS.getProperty('BLUETTI_BIND') || '—') + '\n\nОтвет станции: ' + escapeHtml(PROPS.getProperty('BLUETTI_RAW') || '—'));
   } else if (cmd === '/bluetti' || (!cmd && msg.chat.type === 'private' && /[?&]code=/.test(fullyDecode(text)))) {
     if (msg.chat.type !== 'private') { send(chatId, 'Подключать Bluetti можно только в личке с ботом.'); return; }
     const owner = PROPS.getProperty('OWNER');
