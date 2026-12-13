@@ -466,6 +466,7 @@ function bluettiSnVariants(sn) {
   const v = [sn];
   const digits = (sn.match(/\d{10,}$/) || [])[0];
   if (digits) { v.push(digits); v.push(digits.slice(1)); }
+  if (sn.indexOf(' ') >= 0) v.push('+' + sn.split(' ').map(encodeURIComponent).join('+'));
   const last = sn.split(' ').pop(); if (last) v.push(last);
   return v.filter(function (x, i, a) { return x && a.indexOf(x) === i; });
 }
@@ -479,7 +480,9 @@ function bluettiStates(t, gw, auth) {
   const tried = t.snq ? [t.snq] : bluettiSnVariants(t.sn);
   let res = null;
   for (let i = 0; i < tried.length; i++) {
-    res = bluettiGet(t, gw, '/api/bluiotdata/ha/v1/deviceStates?sns=' + encodeURIComponent(tried[i]), auth);
+    // «+» вместо пробелов — так кодируют параметры многие клиенты (в т.ч. aiohttp у Home Assistant)
+    const q = tried[i].charAt(0) === '+' ? tried[i].slice(1) : encodeURIComponent(tried[i]);
+    res = bluettiGet(t, gw, '/api/bluiotdata/ha/v1/deviceStates?sns=' + q, auth);
     if (statesOk(res.json)) {
       if (t.snq !== tried[i]) { t.snq = tried[i]; setJson('BLUETTI', t); }
       return res;
