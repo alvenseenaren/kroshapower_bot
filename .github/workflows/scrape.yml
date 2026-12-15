@@ -42,7 +42,6 @@ jobs:
           STREET: "вул. Зоопаркова"
           HOUSE: "2"
           LINE: "2"
-          DEBUG_ALL: "1"
           GROUP: "3.1"
 
   dnipro:
